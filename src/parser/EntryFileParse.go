@@ -18,6 +18,7 @@ func (parser Parser) parseEntry() ast.SET {
 
 func (parser Parser) collectPragmasAndorDirevites() ast.SET {
 
+	ListOfPragmas := ast.ListOfSET{}
 	for !parser.IsEOF() {
 		tok := parser.PeekWOS(0)
 		if tok.Kind == scanlex.BUILT_INS_FOL && tok.SubKind == scanlex.DIRECTIVES {
@@ -36,15 +37,15 @@ func (parser Parser) collectPragmasAndorDirevites() ast.SET {
 				}
 
 			} else {
-
-				break
+				ListOfPragmas.ResolutionState = ast.INVALID
+				ListOfPragmas.Items = append(ListOfPragmas.Items, ast.InvalidSET{})
 
 			}
 			parser.nextWOS() // consume the directive token
-			parser.expect(scanlex.OPEN_PAREN, "Missing opening parenthesis after directive")
+			parser.expectWOS(scanlex.OPEN_PAREN, "Missing opening parenthesis after directive")
 			metaData.Attributes = parser.parseMetaData()
-			parser.expect(scanlex.CLOSE_PAREN, "Missing closing parenthesis after directive")
-			parser.expect(scanlex.NEWLINE, "Missing newline after directive")
+			parser.expectWOS(scanlex.CLOSE_PAREN, "Missing closing parenthesis after directive")
+			parser.expectWOS(scanlex.NEWLINE, "Missing newline after directive")
 			continue
 		}
 

@@ -80,6 +80,14 @@ type Block struct {
 
 func (Block) NodeKind() string { return "Block" }
 
+type ListOfSET struct {
+	Span
+	Items           []SET
+	ResolutionState ResolutionState
+}
+
+func (ListOfSET) NodeKind() string { return "ListOfSET" }
+
 // SourceFile is the serialization/parser root. Directives and pragmas attach
 // here rather than to the file's primary declaration.
 type SourceFile struct {
@@ -91,3 +99,11 @@ type SourceFile struct {
 }
 
 func (SourceFile) NodeKind() string { return "SourceFile" }
+
+type InvalidSET struct {
+	Span
+}
+
+func (InvalidSET) NodeKind() string { return "InvalidSET" }
+
+var _ SET = InvalidSET{}
