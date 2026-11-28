@@ -16,6 +16,7 @@ type Parser struct {
 	SymoblTableID symboltable.SymbolTableID
 	Symbols       *symboltable.FolangSymbols
 	NewScope      bool
+	InValidNodes  []ast.SET
 	NewContext    bool
 }
 

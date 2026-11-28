@@ -71,7 +71,13 @@ func main() {
 		}
 		parser := preparser.Init(*fname, installDir, symbols, stream)
 		ast := parser.Parse()
-
+		if len(parser.Diagnostics) > 0 {
+			for _, diagnostic := range parser.Diagnostics {
+				pos := diagnostic.Span.Start
+				fmt.Fprintf(os.Stderr, "%s:%d:%d: error[%s]: %s\n", file, pos.Line, pos.Column, diagnostic.Code, diagnostic.Message)
+			}
+			os.Exit(1)
+		}
 		fmt.Println(ast)
 	} else {
 		if status == "more" {

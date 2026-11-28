@@ -102,6 +102,9 @@ func (SourceFile) NodeKind() string { return "SourceFile" }
 
 type InvalidSET struct {
 	Span
+	InValidSymbol   symboltable.SymbolID
+	ResolutionState ResolutionState
+	InvalidReason   string
 }
 
 func (InvalidSET) NodeKind() string { return "InvalidSET" }

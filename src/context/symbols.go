@@ -1746,6 +1746,19 @@ func (s LabelSymbol) Kind() string {
 	return s.Kind_
 }
 
+type InvalidSymbol struct {
+	SymbolDetails
+	InvalidId SymbolID
+	Message   string
+}
+
+func (s InvalidSymbol) SymbolTypeKind() string {
+	return string(reflect.TypeOf(s).Name())
+}
+func (s InvalidSymbol) Kind() string {
+	return "Invalid Symbol"
+}
+
 // co.MatchBindings
 // contains co.tagged values wrapped in MatchBindings object
 type MatchBindings struct {
