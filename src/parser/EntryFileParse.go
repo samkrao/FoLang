@@ -57,28 +57,24 @@ func (parser Parser) parseDecoratorAndorAnnotation() ast.SET {
 
 	for !parser.IsEOF() {
 		tok := parser.PeekWOS(0)
-		if tok.Kind == scanlex.BUILT_INS_FOL && tok.SubKind == scanlex.DIRECTIVES {
-			metaData := symboltable.MetaDataApplication{}
+		metaData := symboltable.MetaDataApplication{}
 
-			if strings.HasPrefix(tok.Value, "@co.dap") || tok.Kind == scanlex.CUSTOM_ANNOT_DECOR {
-				if parser.IsAnnotation(tok) {
-					metaData.Kind_ = symboltable.Annotation
-				} else {
-					metaData.Kind_ = symboltable.Decorator
-				}
-
-				parser.nextWOS() // consume the directive token
-				parser.expect(scanlex.OPEN_PAREN, "Missing opening parenthesis after directive")
-				metaData.Attributes = parser.parseMetaData()
-				parser.expect(scanlex.CLOSE_PAREN, "Missing closing parenthesis after directive")
-				parser.expect(scanlex.NEWLINE, "Missing newline after directive")
-				continue
+		if (strings.HasPrefix(tok.Value, "@co.dap") && tok.SubKind == scanlex.DIRECTIVES) || tok.Kind == scanlex.CUSTOM_ANNOT_DECOR {
+			if parser.IsAnnotation(tok) {
+				metaData.Kind_ = symboltable.Annotation
 			} else {
-				// collect errors
-
+				metaData.Kind_ = symboltable.Decorator
 			}
+
+			parser.nextWOS() // consume the directive token
+			parser.expectWOS(scanlex.OPEN_PAREN, "Missing opening parenthesis after directive")
+			metaData.Attributes = parser.parseMetaData()
+			parser.expectWOS(scanlex.CLOSE_PAREN, "Missing closing parenthesis after directive")
+			parser.expectWOS(scanlex.NEWLINE, "Missing newline after directive")
+			continue
 		} else {
 			break
+
 		}
 	}
 	return ast.SourceFile{}
@@ -91,9 +87,9 @@ func (parser Parser) parseMetaData() []symboltable.MetaDataValue {
 
 		for {
 			if parser.PeekWOS(1).Kind == scanlex.EQUALS {
-				ok, tok := parser.expect(scanlex.IDENTIFIER, "Missing Key or Value in metadata")
+				ok, tok := parser.expectWOS(scanlex.IDENTIFIER, "Missing Key or Value in metadata")
 				var value any
-				parser.nextWOS() // consume the equals sign
+				parser.expectWOS(scanlex.EQUALS, "Missing equals sign in metadata")
 				value = parser.ParserMetaDataAttributeValue()
 				if !ok {
 					continue

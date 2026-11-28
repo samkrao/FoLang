@@ -21,8 +21,7 @@ type Parser struct {
 
 func (parser Parser) Parse() ast.SET {
 
-	parser.parseEntry()
-	return ast.SourceFile{}
+	return parser.parseEntry()
 }
 
 func (parser Parser) ParseOperators() *symboltable.FolangSymbols {
