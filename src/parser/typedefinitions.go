@@ -38,12 +38,13 @@ func (parser Parser) parseTypeDefinitions() ast.SET {
 
 	} else if typeTok.Value == "co.subtype" {
 
-	} else if typeTok.Value == "co.polymorphic" {
+	} else if typeTok.Value == "co.polymorphic" || typeTok.Value == "co.forall" {
 
 	} else if typeTok.Value == "co.variants" {
 
 	} else if typeTok.Value == "co.generic" {
 
+	} else if typeTok.Value == "co.exists" {
 	}
 
 	return ast.TypeDefinition{}
