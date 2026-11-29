@@ -119,6 +119,8 @@ func Default() (*Registry, error) {
 		f("local-types-functions", "Local types/functions", sy("LocalFunctionSymbol"), nil, nil, sy("local-type")),
 		f("nested-types-functions", "Nested types/functions", sy("NestedFunctionSymbol"), nil, nil, sy("nested-type")),
 		f("inner-functions", "Inner functions", sy("InnerFunctionSymbol"), nil, nil, nil),
+		f("lazy-callables", "Lazy callables", sy("LazyCallable"), nil, nil, nil),
+
 		// set 3
 		f("modules", "Modules", sy("ModuleSymbol"), nil, nil, nil),
 		f("associated-types", "Associated types", sy("AssociatedType"), nil, nil, nil),
@@ -180,7 +182,7 @@ func Default() (*Registry, error) {
 	}
 	sets := []FeatureSet{
 		{ID: "featureset-1", Features: ids("structs unions enums companion-units units functions multiple-returns conditional-types pattern-matching custom-matchers named-blocks anonymous-blocks labeled-blocks lambda-expressions basic-types type-aliases newtypes adts variable-declarations operators loops ternary conditions constants final-variables effect-registration effect-handling deferred-functions serialization static-reflection derived-types specialized-types components libraries")},
-		{ID: "featureset-2", Includes: []SetID{"featureset-1"}, Features: ids("operator-overloading function-overloading currying closures named-parameter-functions optional-parameter-functions variadic-functions default-parameter-functions expression-bodied-functions extension-methods function-types function-delegates bound-callables callables partial-callable-functions anonymous-functions named-callable-implementations function-patterns inline-functions comprehensions local-types-functions nested-types-functions inner-functions")},
+		{ID: "featureset-2", Includes: []SetID{"featureset-1"}, Features: ids("operator-overloading function-overloading currying closures named-parameter-functions optional-parameter-functions variadic-functions default-parameter-functions expression-bodied-functions extension-methods function-types function-delegates bound-callables callables partial-callable-functions anonymous-functions named-callable-implementations function-patterns inline-functions comprehensions local-types-functions nested-types-functions inner-functions lazy-callables")},
 		{ID: "featureset-3", Includes: []SetID{"featureset-2"}, Features: ids("modules associated-types signatures")},
 		{ID: "featureset-4", Includes: []SetID{"featureset-3"}, Features: ids("classes traits mixins interfaces extension-classes function-chaining associated-objects indexers anonymous-classes uninitialized-types")},
 		{ID: "featureset-5", Includes: []SetID{"featureset-2", "featureset-4"}, Features: ids("generics specialization")},
