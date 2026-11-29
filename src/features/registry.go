@@ -78,7 +78,7 @@ func Default() (*Registry, error) {
 		f("type-aliases", "Type aliases", sy("AliasType"), nil, nil, nil),
 		f("newtypes", "Newtypes", sy("NewType"), nil, nil, nil),
 		f("adts", "Algebraic data types", sy("ADTtype"), nil, nil, nil),
-		f("variable-declarations", "Variable declarations", sy("Variable"), nil, nil, nil),
+		f("variable-declarations", "Variable declarations including dynamic, auto type inference, create or assign", sy("Variable including dynamic, auto type inference, create or assign"), nil, nil, nil),
 		f("operators", "Built-in operators", nil, sy("BinaryExpr", "UnaryExpr"), nil, nil),
 		f("loops", "Loops", nil, sy("LoopStatement"), nil, nil),
 		f("ternary", "Ternary expressions", nil, sy("SelectionExpr"), nil, nil),
