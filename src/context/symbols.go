@@ -22,9 +22,8 @@ type KindID struct {
 	symbolId SymbolID
 }
 
-func (id ValueID) ToValueId(val string) {
+func (id *ValueID) ToValueId(val string) {
 	id.symbolId = SymbolID(val)
-
 }
 func (id TypeID) SymbolID() SymbolID {
 	return id.symbolId
@@ -82,6 +81,7 @@ const (
 )
 
 type SymbolDetails struct {
+	SymbolId         SymbolID  // canonical identity; set when the symbol is registered
 	OwnedContextId   ContextID // context owned by this symbol, if any
 	SymbolType_      SymbolID
 	Name_            SymbolName
@@ -109,7 +109,9 @@ func (s SymbolDetails) GetType() SymbolID {
 }
 
 // GetSymbolID returns the stable identity used by AST and symbol-table artifacts.
-func (s SymbolDetails) GetSymbolID() SymbolID { return "" }
+// All concrete records must populate the embedded SymbolDetails.SymbolId;
+// legacy category-specific IDs remain separate until their callers are migrated.
+func (s SymbolDetails) GetSymbolID() SymbolID { return s.SymbolId }
 
 // GetContextID returns the identity of context which it owns if owns or empty or
 
@@ -1804,8 +1806,14 @@ var _ SymbolInfo = (*AssociatedType)(nil)
 
 var _ SymbolInfo = (*DependentType)(nil)
 var _ SymbolInfo = (*RefinementType)(nil)
-var _ SymbolInfo = (*GenericType)(nil)
+var _ SymbolInfo = (*GenericMarkerType)(nil)
 var _ SymbolInfo = (*Hokrltype)(nil)
+var _ SymbolInfo = (*PolymorphicType)(nil)
+var _ SymbolInfo = (*existentialType)(nil)
+var _ SymbolInfo = (*Impredicativetypes)(nil)
+var _ SymbolInfo = (*PathDependentType)(nil)
+var _ SymbolInfo = (*PredefinedCollections)(nil)
+var _ SymbolInfo = (*UninitType)(nil)
 var _ SymbolInfo = (*ShapeType)(nil)
 var _ SymbolInfo = (*KindType)(nil)
 var _ SymbolInfo = (*FunctionType)(nil)
@@ -1847,6 +1855,10 @@ var _ SymbolInfo = (*BlockSymbol)(nil)
 var _ SymbolInfo = (*SymbolSymbol)(nil)
 
 var _ SymbolInfo = (*FunctionSymbol)(nil)
+var _ SymbolInfo = (*ExpressionBodiedFunction)(nil)
+var _ SymbolInfo = (*BindCallableSymbol)(nil)
+var _ SymbolInfo = (*FunctionObject)(nil)
+var _ SymbolInfo = (*Callable)(nil)
 var _ SymbolInfo = (*DecoratorSymbol)(nil)
 var _ SymbolInfo = (*ExtensionMethodSymbol)(nil)
 var _ SymbolInfo = (*NativeFunctionSymbol)(nil)
@@ -1875,3 +1887,10 @@ var _ SymbolInfo = (*BuiltInProtoTypalProp)(nil)
 var _ SymbolInfo = (*Literal)(nil)
 var _ SymbolInfo = (*ReservedWord)(nil)
 var _ SymbolInfo = (*LabelSymbol)(nil)
+var _ SymbolInfo = (*ThisProperties)(nil)
+var _ SymbolInfo = (*CoProperties)(nil)
+var _ SymbolInfo = (*FΦλProperties)(nil)
+var _ SymbolInfo = (*SigileSymbol)(nil)
+var _ SymbolInfo = (*InvalidSymbol)(nil)
+var _ SymbolInfo = (*MatchBindings)(nil)
+var _ SymbolInfo = (*LambdaExpression)(nil)

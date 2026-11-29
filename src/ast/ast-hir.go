@@ -5,9 +5,12 @@ package ast
 
 import symboltable "github.com/samkrao/fo-lang/src/context"
 
+// NodeKind is retained for parser-facing compatibility. A concrete node
+// is classified by its NodeKind() method; the symbol graph owns semantics.
 type NodeKind string
 
-// SET is the common interface for every AST/HIR node.
+// SET is the common interface for every AST/HIR node. Concrete nodes keep
+// structural child roles explicit; canonical semantics live in symbols.
 type SET interface {
 	Spanned
 	NodeKind() string

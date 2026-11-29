@@ -2,16 +2,16 @@ package ast
 
 import symboltable "github.com/samkrao/fo-lang/src/context"
 
-type ExpresshonHeader struct {
+type ExpressionHeader struct {
 	Kind_           NodeKind
-	ResoultionState ResolutionState
+	ResolutionState ResolutionState
 }
 
 // LiteralExpr refers to the canonical Literal symbol containing the lexeme and
 // resolved literal type.
 type LiteralExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Symbol symboltable.SymbolID
 }
 
@@ -21,7 +21,7 @@ func (LiteralExpr) expr()            {}
 // TypeValueExpr lifts a resolved type symbol into value position.
 type TypeValueExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Type symboltable.SymbolID
 }
 
@@ -32,7 +32,7 @@ func (TypeValueExpr) expr()            {}
 // recursive binding; positive indexes select chained-call results.
 type BindingExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Symbol symboltable.SymbolID
 	Index  int
 }
@@ -42,7 +42,7 @@ func (BindingExpr) expr()            {}
 
 type VariableAccessExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Symbol symboltable.SymbolID
 }
 
@@ -51,7 +51,7 @@ func (VariableAccessExpr) expr()            {}
 
 type MemberAccessExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Receiver Expr
 	Member   symboltable.SymbolID
 }
@@ -59,10 +59,13 @@ type MemberAccessExpr struct {
 func (MemberAccessExpr) NodeKind() string { return "MemberAccessExpr" }
 func (MemberAccessExpr) expr()            {}
 
+// Indexer identifies the resolved indexer operation, when one is used.
+// Its signature and implementation remain exclusively in the symbol registry.
 type IndexExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Receiver Expr
+	Indexer  symboltable.SymbolID
 	Indices  []Expr
 }
 
@@ -73,7 +76,7 @@ func (IndexExpr) expr()            {}
 // may be an expression, block, lambda, or WildcardArgument.
 type CallArgument struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Parameter symboltable.SymbolID
 	Value     SET
 }
@@ -82,7 +85,7 @@ func (CallArgument) NodeKind() string { return "CallArgument" }
 
 type CallExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Receiver  Expr
 	Function  symboltable.SymbolID
 	Metadata  []MetadataRef
@@ -94,7 +97,7 @@ func (CallExpr) expr()            {}
 
 type UnaryExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Operator symboltable.SymbolID
 	Operand  Expr
 }
@@ -104,7 +107,7 @@ func (UnaryExpr) expr()            {}
 
 type BinaryExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Left     Expr
 	Operator symboltable.SymbolID
 	Right    Expr
@@ -115,7 +118,7 @@ func (BinaryExpr) expr()            {}
 
 type AssignmentExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Target Expr
 	Value  Expr
 }
@@ -125,7 +128,7 @@ func (AssignmentExpr) expr()            {}
 
 type CompoundAssignmentExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Target   Expr
 	Operator symboltable.SymbolID
 	Value    Expr
@@ -136,7 +139,7 @@ func (CompoundAssignmentExpr) expr()            {}
 
 type TupleExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Elements []Expr
 }
 
@@ -145,7 +148,7 @@ func (TupleExpr) expr()            {}
 
 type ConstructionElement struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Key   Expr
 	Value Expr
 }
@@ -156,7 +159,7 @@ func (ConstructionElement) NodeKind() string { return "ConstructionElement" }
 // to a concrete constructible type.
 type ConstructionExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Type     symboltable.SymbolID
 	Elements []ConstructionElement
 }
@@ -166,7 +169,7 @@ func (ConstructionExpr) expr()            {}
 
 type MatchCase struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Pattern Pattern
 	Guard   Expr
 	Body    SET
@@ -176,7 +179,7 @@ func (MatchCase) NodeKind() string { return "MatchCase" }
 
 type MatchExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Subject Expr
 	Matcher Expr
 	Cases   []MatchCase
@@ -188,7 +191,7 @@ func (MatchExpr) expr()            {}
 
 type AnonymousFunctionExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Function symboltable.SymbolID
 	Body     Block
 }
@@ -198,7 +201,7 @@ func (AnonymousFunctionExpr) expr()            {}
 
 type LambdaExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Function symboltable.SymbolID
 	Body     SET
 }
@@ -208,7 +211,7 @@ func (LambdaExpr) expr()            {}
 
 type AnonymousClassExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Class symboltable.SymbolID
 	Body  Block
 }
@@ -218,7 +221,7 @@ func (AnonymousClassExpr) expr()            {}
 
 type ComprehensionExpr struct {
 	Span
-	ExpresshonHeader
+	ExpressionHeader
 	Binding Pattern
 	Source  Expr
 	Results []Expr
@@ -230,7 +233,7 @@ func (ComprehensionExpr) expr()            {}
 // WildcardArgument is deliberately not a general Expr. It is admitted only by
 // call/comprehension positions that explicitly accept the wildcard token.
 type WildcardArgument struct {
-	ExpresshonHeader
+	ExpressionHeader
 	Span
 }
 
@@ -240,7 +243,7 @@ func (WildcardArgument) NodeKind() string { return "WildcardArgument" }
 // branch uses Block so both block and value-producing source arms normalize to
 // one representation.
 type SelectionBranch struct {
-	ExpresshonHeader
+	ExpressionHeader
 	Span
 	Condition Expr
 	Body      Block
@@ -249,7 +252,7 @@ type SelectionBranch struct {
 func (SelectionBranch) NodeKind() string { return "SelectionBranch" }
 
 type SelectionExpr struct {
-	ExpresshonHeader
+	ExpressionHeader
 	Span
 	Branches []SelectionBranch
 	Default  *Block
