@@ -964,12 +964,13 @@ func (s InterfaceSymbol) SymbolTypeKind() string {
 // _ co.class = {}
 type ClassSymbol struct {
 	KindSymbol
-	Anonymous  bool
-	Traits     []SymbolID
-	Mixins     []SymbolID
-	Extensions []SymbolID
-	Interfaces []SymbolID
-	Classes    []SymbolID
+	Anonymous         bool
+	Traits            []SymbolID
+	Mixins            []SymbolID
+	Extensions        []SymbolID
+	Interfaces        []SymbolID
+	Classes           []SymbolID
+	AssociatedObjects []SymbolID
 }
 
 func (s ClassSymbol) SymbolTypeKind() string {
@@ -1107,6 +1108,7 @@ func (s MatcherSymbol) Kind() string {
 // _ co.union ={}
 type UnionSymbol struct {
 	KindSymbol
+	IsTaggedUnion bool
 }
 
 func (s UnionSymbol) SymbolTypeKind() string {
@@ -1173,7 +1175,7 @@ type FunctionSymbol struct {
 	IsAnonymous  bool
 	IsMethod     bool
 	Scope        FunctionScope //lexical, dynamic, mixed
-
+	IsAssociated bool
 }
 
 func (s FunctionSymbol) SymbolTypeKind() string {
