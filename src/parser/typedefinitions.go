@@ -45,6 +45,7 @@ func (parser Parser) parseTypeDefinitions() ast.SET {
 	} else if typeTok.Value == "co.generic" {
 
 	} else if typeTok.Value == "co.exists" {
+	} else if typeTok.Value == "co.tag" {
 	}
 
 	return ast.TypeDefinition{}
