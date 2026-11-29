@@ -102,7 +102,7 @@ func isVariable(symbol SymbolInfo) bool {
 }
 
 func isFunction(symbol SymbolInfo) bool {
-	_, ok := symbol.(IFunctionShape)
+	_, ok := symbol.(ICallableShape)
 	return ok
 }
 

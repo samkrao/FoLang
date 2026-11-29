@@ -455,7 +455,7 @@ var portableConcreteTypes = registerPortableTypes(
 	&symboltable.PredefinedCollections{}, &symboltable.AliasType{}, &symboltable.NewType{},
 	&symboltable.SuperType{}, &symboltable.SubType{}, &symboltable.OpaqueType{}, &symboltable.ADTtype{},
 	&symboltable.PredicateType{}, &symboltable.AssociatedType{}, &symboltable.DependentType{},
-	&symboltable.RefinementType{}, &symboltable.GenericType{}, &symboltable.Hokrltype{},
+	&symboltable.RefinementType{}, &symboltable.GenericMarkerType{}, &symboltable.Hokrltype{},
 	&symboltable.ShapeType{}, &symboltable.UninitType{}, &symboltable.KindType{},
 	&symboltable.FunctionType{}, &symboltable.DelegateType{}, &symboltable.ParameterizedType{},
 	&symboltable.DataType{}, &symboltable.TagType{}, &symboltable.PolymorphicType{},
@@ -488,6 +488,6 @@ var portableConcreteTypes = registerPortableTypes(
 	&symboltable.BuiltInProtoTypalProp{}, &symboltable.Literal{},
 	&symboltable.ThisProperties{}, &symboltable.CoProperties{},
 	&symboltable.ReservedWord{}, &symboltable.LabelSymbol{},
-	&symboltable.ChainedMethodSymbol{}, &symboltable.MatchBindings{},
+	&symboltable.MatchBindings{},
 	&symboltable.LambdaExpression{},
 )

@@ -6,7 +6,7 @@ import (
 	"github.com/samkrao/fo-lang/src/scanlex"
 )
 
-func (parser Parser) parseStatemtnsAndOrExpressions() ast.SET {
+func (parser *Parser) parseStatemtnsAndOrExpressions() ast.SET {
 	for !parser.Stream.AtEOF() {
 
 		parser.parseDecoratorAndorAnnotation()

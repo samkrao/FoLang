@@ -20,7 +20,7 @@ type Parser struct {
 	NewContext    bool
 }
 
-func (parser Parser) Parse() ast.SET {
+func (parser *Parser) Parse() ast.SET {
 
 	return parser.parseEntry()
 }

@@ -9,12 +9,12 @@ import (
 	"github.com/samkrao/fo-lang/src/scanlex"
 )
 
-func (parser Parser) parseTypeDefinitions() ast.SET {
+func (parser *Parser) parseTypeDefinitions() ast.SET {
 
 	ident := parser.nextWOS()
 
 	typeTok := parser.nextWOS()
-	parser.expect(scanlex.EQUALS, "Assignment is expected for type definitions")
+	parser.expectWOS(scanlex.ASSIGNMENT, "Expected '=' in type definition")
 	alias := ""
 	if typeTok.Value == "co.type" {
 		if _, ok := builtins.BuilinTypes[parser.PeekWOS(0).Value]; ok {

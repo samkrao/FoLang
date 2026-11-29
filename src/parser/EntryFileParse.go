@@ -8,7 +8,7 @@ import (
 	"github.com/samkrao/fo-lang/src/scanlex"
 )
 
-func (parser Parser) parseEntry() ast.SET {
+func (parser *Parser) parseEntry() ast.SET {
 
 	parser.collectPragmasAndorDirevites()
 
@@ -16,7 +16,7 @@ func (parser Parser) parseEntry() ast.SET {
 	return ast.SourceFile{}
 }
 
-func (parser Parser) collectPragmasAndorDirevites() ast.SET {
+func (parser *Parser) collectPragmasAndorDirevites() ast.SET {
 
 	ListOfPragmas := ast.ListOfSET{}
 	for !parser.IsEOF() {
@@ -54,7 +54,7 @@ func (parser Parser) collectPragmasAndorDirevites() ast.SET {
 	return ast.SourceFile{}
 }
 
-func (parser Parser) parseDecoratorAndorAnnotation() ast.SET {
+func (parser *Parser) parseDecoratorAndorAnnotation() ast.SET {
 
 	for !parser.IsEOF() {
 		tok := parser.PeekWOS(0)
@@ -81,25 +81,30 @@ func (parser Parser) parseDecoratorAndorAnnotation() ast.SET {
 	return ast.SourceFile{}
 }
 
-func (parser Parser) parseMetaData() []symboltable.MetaDataValue {
+func (parser *Parser) parseMetaData() []symboltable.MetaDataValue {
 	var metaDatas []symboltable.MetaDataValue = []symboltable.MetaDataValue{}
 	for !parser.IsEOF() && parser.PeekWOS(0).Kind != scanlex.CLOSE_PAREN {
 		idx := 1
 
 		for {
+			before := parser.PeekWOS(0)
 			if parser.PeekWOS(1).Kind == scanlex.EQUALS {
 				ok, tok := parser.expectWOS(scanlex.IDENTIFIER, "Missing Key or Value in metadata")
-				var value any
 				parser.expectWOS(scanlex.EQUALS, "Missing equals sign in metadata")
-				value = parser.ParserMetaDataAttributeValue()
-				if !ok {
-					continue
+				value := parser.ParserMetaDataAttributeValue()
+				if ok {
+					metaDatas = append(metaDatas, symboltable.MetaDataValue{Key: tok.Value, Value: value, SourceIndex: idx})
 				}
-				metaDatas = append(metaDatas, symboltable.MetaDataValue{Key: tok.Value, Value: value, SourceIndex: idx})
 			} else {
 				value := parser.ParserMetaDataAttributeValue()
+				if value == nil {
+					// The enclosing production handles its own delimiter.
+					return metaDatas
+				}
 				metaDatas = append(metaDatas, symboltable.MetaDataValue{Value: value, OnlyValue: true, SourceIndex: idx})
-
+			}
+			if parser.PeekWOS(0) == before {
+				return metaDatas
 			}
 			if parser.PeekWOS(0).Kind == scanlex.COMMA {
 				parser.nextWOS() // consume the comma
@@ -113,7 +118,7 @@ func (parser Parser) parseMetaData() []symboltable.MetaDataValue {
 	return metaDatas
 }
 
-func (parser Parser) ParserMetaDataAttributeValue() any {
+func (parser *Parser) ParserMetaDataAttributeValue() any {
 	if parser.PeekWOS(0).Kind == scanlex.STRING {
 		return parser.nextWOS().Value
 	} else if parser.PeekWOS(0).Kind == scanlex.CHAR {
@@ -128,17 +133,17 @@ func (parser Parser) ParserMetaDataAttributeValue() any {
 		if parser.PeekWOS(0).Kind == scanlex.OPEN_PAREN {
 			parser.nextWOS() // consume the open paren
 			value := parser.parseMetaData()
-			parser.expect(scanlex.CLOSE_PAREN, "Missing closing parenthesis after directive")
+			parser.expectWOS(scanlex.CLOSE_PAREN, "Missing closing parenthesis after directive")
 			return value
-		} else if parser.Stream.Peek(0).Kind == scanlex.OPEN_BRACKET {
+		} else if parser.PeekWOS(0).Kind == scanlex.OPEN_BRACKET {
 			parser.nextWOS() // consume the open bracket
 			value := parser.parseMetaData()
-			parser.expect(scanlex.CLOSE_BRACKET, "Missing closing bracket after directive")
+			parser.expectWOS(scanlex.CLOSE_BRACKET, "Missing closing bracket after directive")
 			return value
 		} else if parser.PeekWOS(0).Kind == scanlex.OPEN_CURLY {
-			parser.Stream.Next() // consume the open curly
+			parser.nextWOS() // consume the open curly
 			value := parser.parseMetaData()
-			parser.expect(scanlex.CLOSE_CURLY, "Missing closing curly after directive")
+			parser.expectWOS(scanlex.CLOSE_CURLY, "Missing closing curly after directive")
 			return value
 		} else {
 			return nil
