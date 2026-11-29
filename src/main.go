@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/akamensky/argparse"
+	"github.com/samkrao/fo-lang/src/ast"
 	"github.com/samkrao/fo-lang/src/preparser"
 	"github.com/samkrao/fo-lang/src/scanlex"
 )
@@ -70,15 +71,16 @@ func main() {
 			return
 		}
 		parser := preparser.Init(*fname, installDir, symbols, stream)
-		ast := parser.Parse()
-		if len(parser.Diagnostics) > 0 {
-			for _, diagnostic := range parser.Diagnostics {
-				pos := diagnostic.Span.Start
-				fmt.Fprintf(os.Stderr, "%s:%d:%d: error[%s]: %s\n", file, pos.Line, pos.Column, diagnostic.Code, diagnostic.Message)
+		root := parser.Parse()
+		if len(parser.InValidNodes) > 0 {
+			for _, diagnostic := range parser.InValidNodes {
+				pos := diagnostic.GetSpan().Start
+				invalidNode := diagnostic.(ast.InvalidSET)
+				fmt.Fprintf(os.Stderr, "%s:%d:%d: error[%s]: %s\n", file, pos.Line, pos.Column, invalidNode.Code, invalidNode.InvalidReason)
 			}
 			os.Exit(1)
 		}
-		fmt.Println(ast)
+		fmt.Println(root)
 	} else {
 		if status == "more" {
 			fmt.Print("More than on fol file present ")

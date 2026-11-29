@@ -108,6 +108,7 @@ type InvalidSET struct {
 	InValidSymbol   symboltable.SymbolID
 	ResolutionState ResolutionState
 	InvalidReason   string
+	Code            string
 }
 
 func (InvalidSET) NodeKind() string { return "InvalidSET" }
