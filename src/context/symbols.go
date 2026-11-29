@@ -1144,7 +1144,7 @@ func (s SymbolSymbol) Kind() string {
 	return "symbol"
 }
 
-type IFunctionShape interface {
+type ICallableShape interface {
 	SymbolInfo
 	FunctionShape() string
 }
@@ -1157,12 +1157,16 @@ const (
 	Mixed   FunctionScope = "mixed"
 )
 
-type AbstractFunctionShape struct {
+type AbstractCallableShape struct {
 	SymbolDetails
 	SignatureTypeId SymbolID
 	Parameters      []SymbolID
 	Results         []SymbolID
 	CallableId      CallableID
+}
+
+type AbstractFunctionShape struct {
+	AbstractCallableShape
 }
 
 // x ()->()={}
@@ -1183,6 +1187,22 @@ func (s FunctionSymbol) SymbolTypeKind() string {
 }
 func (s FunctionSymbol) FunctionShape() string {
 	return "function"
+}
+
+type PartialCallableFunctionSymbol struct {
+	AbstractFunctionShape
+}
+
+func (s PartialCallableFunctionSymbol) FunctionShape() string {
+	return "partial_callable_function"
+}
+
+type CallableSymbol struct {
+	AbstractFunctionShape
+}
+
+func (s CallableSymbol) FunctionShape() string {
+	return "callable_function"
 }
 
 // expression-bodied named function
@@ -1210,7 +1230,7 @@ func (s ExpressionBodiedFunction) FunctionShape() string {
 // @co.dap.decorator
 // myDecorator(target co.function)->(co.function) = { }
 type DecoratorSymbol struct {
-	AbstractFunctionShape
+	AbstractCallableShape
 }
 
 func (s DecoratorSymbol) SymbolTypeKind() string {
@@ -1251,7 +1271,7 @@ func (s NativeFunctionSymbol) FunctionShape() string {
 // @co.dap.macro()
 // if(condition expr, body block)->()={}
 type MacroSymbol struct {
-	AbstractFunctionShape
+	AbstractCallableShape
 }
 
 func (s MacroSymbol) SymbolTypeKind() string {
@@ -1264,10 +1284,10 @@ func (s MacroSymbol) FunctionShape() string {
 }
 
 // @co.dap.template
-// x ()->(untyped)={}
+// x ()->(co.untyped)={}
 
 type TemplateSymbol struct {
-	AbstractFunctionShape
+	AbstractCallableShape
 }
 
 func (s TemplateSymbol) SymbolTypeKind() string {
@@ -1319,6 +1339,7 @@ func (s DeferredFunctionSymbol) FunctionShape() string {
 // someFun(a co.int, b co.int)->(co.int)={}
 // k :=  someFun.bind(10, 20);
 // res := k.invoke()
+// someBound co.boundcallable = someFun.bind(10, 20);
 type BindCallableSymbol struct {
 	AbstractFunctionShape
 }

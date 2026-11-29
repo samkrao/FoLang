@@ -569,7 +569,7 @@ Derived types are named through `co.type` declarations before ordinary variable 
 | `co.signature` | Structural module/signature contract declaration kind. |
 | `co.function` | Function declaration kind used by the callable model. |
 | `co.callable` | callable declaration kind used by the callable model. |
-| `co.bouundcallable`| callable produced after `bind` with parameter values on function.|
+| `co.boundcallable`| callable produced after `bind` with parameter values on function.|
 | `co.enum` | Closed tagged ADT declaration. Parameterized states are compiler-provided state functions returning the enclosing enum type; zero-parameter states are state values. |
 | `co.symbol` | Language/compiler symbol representation used by AST/compiler-facing facilities. |
 | `co.component` | Structural component/surface declaration valid in component surface files and standardized component locations. |
