@@ -15,7 +15,7 @@ func (parser Parser) parseTypeDefinitions() ast.SET {
 
 	typeTok := parser.nextWOS()
 	parser.expect(scanlex.EQUALS, "Assignment is expected for type definitions")
-
+	alias := ""
 	if typeTok.Value == "co.type" {
 		if _, ok := builtins.BuilinTypes[parser.PeekWOS(0).Value]; ok {
 			if parser.PeekWOS(1).Kind == scanlex.SEMI_COLON || parser.PeekWOS(1).Kind == scanlex.NEWLINE {
