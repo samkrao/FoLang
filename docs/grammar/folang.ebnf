@@ -1,2383 +1,1339 @@
-(*
-   FoLang EBNF Grammar — current alpha profile
+(* FoLang derived ISO/IEC 14977 EBNF, implementation-annotated — comprehensive expansion 2026-12-24.
+   Source of truth: language-ref(4).md (normative), not this derived aid.
+   External grammar/folang.ebnf referred to by Appendix A was not supplied.
+   Grammar braces { } mean repetition and square brackets [ ] mean optionality;
+   quoted delimiters represent literal FoLang tokens.
 
-   Derived from the normative requirements in:
-     docs/language-ref.md
-      SHA-256: f7607e6423f9f91775719f84249ef22440035d33f58cbeaad94f924531ba12f6
-      Bytes: 212158
-      Lines: 5065
+   ISO/IEC 14977 CONVENTION:
+   - meta identifiers are words separated by spaces (no hyphens or underscores);
+   - = , | [ ] { } ( ) ; and ISO bracketed comments follow ISO EBNF notation;
+   - ? ... ? are ISO special sequences with externally specified lexical meaning;
+   - comments describe implementation obligations; they do not change syntax;
+   - literal character/token spellings are quoted as terminal strings.
+   - this grammar remains a DERIVED AID. Unresolved normative issues are marked OPEN.
 
-   Authority:
-     The language reference is normative. This EBNF is a derived aid only;
-     it may be incomplete and must not be used to infer syntax that the
-     language reference does not define.
+   COMMENT CONVENTION — attached immediately after relevant production:
+   [LEX:id] lexical scanner rule; [PARSE:id] grammar/parse decision;
+   [CTX:id] declaration/usage context; [RESOLVE:id] symbol/type binding;
+   [SEM:id] semantic constraint; [BACKEND:id] capability compatibility;
+   [OPEN:id] normative gap or under-specified boundary.
+   Axx identifiers are legacy hint identifiers and need not equal the similarly numbered ambiguity-register rows; use the rule name and reference line ranges as the binding. Oxx identifies the open-issue table.
+   Each rich comment includes phase/action/diagnostic and normative source lines.
+   Some rules need multiple phases. Diagnostics name established diagnostic IDs,
+   not newly invented ones. The list is intentionally non-exhaustive for
+   external standard-package APIs, macro sugar and registered custom operators.
+*)
 
-   Notation:
-     =       defines a production
-     ;       ends a production
-     |       alternative
-     [ ... ] optional
-     { ... } zero or more
-     ( ... ) grouping
-     "..."   terminal text
-     ? ... ? lexical or context-sensitive condition described in prose
+(* IMPLEMENTATION CONTRACT — scanner, parser and semantic analyzer
+   HINT fields used below and in the new cross-reference matrix:
+   ID: stable implementation task key (see compiler-hints.md).
+   PHASE: LEX / PREPARSE / PARSE / CONTEXT / RESOLVE / TYPECHECK / VALIDATE / BACKEND.
+   TRIGGER: lexical/syntactic form that activates the rule.
+   ACTION: deterministic behavior when the reference defines it.
+   DIAGNOSTIC: stable named error from the normative diagnostic table.
+   PORTING: guidance for ANTLR4, Bison/LR, PEG and Go recursive descent.
+   SOURCE: language-ref(4).md original line numbers.
+   OPEN: if normative detail is absent, do not invent acceptance criteria.
+   IMPORTANT: Hints remain ISO standard comments; they are not executable grammar.
+*)
 
-   Parser/lexer layering:
-     - Source text is UTF-8.
-     - U+FEFF is permitted only as the first source code point.
-     - white-space/comments are discarded between tokens.
-     - newlines never terminate statements.
-     - the parser consumes the token stream produced by the lexer.
+source file             = [ bom ], { file metadata }, { top level item } ;
+(* [H001] PHASE: CONTEXT.
+   ACTION: Source file and source role determine permitted declaration surfaces. Compile file context before interpreting top-level statements.
+   DIAGNOSTIC: InvalidSourcePlacement / InvalidProjectLayout.
+   PORTING: ANTLR entry rule for file; post-parse context validator; Bison %start; PEG start expression.
+   SOURCE: language-ref(4).md lines 751-835; 2891-2902.
+*)
+    (* [CTX:A42] Phase: CTX; Action: Placement: source role and file surface determine allowed items.
+       Diagnostic: InvalidSourcePlacement / InvalidProjectLayout; Reference: language-ref(4).md lines 751–835; 2891–2902. *)
+bom                     = ? U+FEFF at start only ? ;
+file metadata           = directive | pragma ;                (* [SEM] placement *)
+    (* [CTX:A09] Phase: MetadataValidation; Action: Use registered metadata
+       category and file-preamble placement rules.
+       Diagnostic: InvalidMetadataPlacement; Reference: language-ref(4).md lines 4746–4830. *)
+top level item          = metadata prefixed declaration | declaration
+                        | statement ;                         (* [SEM] allowed surface *)
+    (* [CTX:A42] Phase: SourceValidation; Action: Whether a statement is
+       permitted at this surface is source-role-dependent, not generic.
+       Diagnostic: InvalidSourcePlacement; Reference: language-ref(4).md lines 751–835. *)
+metadata prefixed declaration = { annotation | decorator }, declaration ;
+    (* [CTX:A09] Phase: CTX; Action: Preserve metadata order; validate target and mutually incompatible classifications.
+       Diagnostic: InvalidMetadataTarget / ConflictingMetadata; Reference: language-ref(4).md lines 181–273; 4756–4830. *)
+declaration             = kind declaration | type declaration | function declaration
+                        | lifecycle declaration | value declaration
+                        | named block declaration | forward declaration ;
+forward declaration     = function head, ";" ;             (* [SEM] permitted categories *)
+    (* [SEM:A32] Phase: CallableValidation; Action: Forward declarations are
+       allowed only for permitted callables; reject invalid classification and
+       mismatched implementation identity.
+       Diagnostic: InvalidForwardDeclaration; Reference: language-ref(4).md lines 198–266. *)
+value declaration       = variable statement ;
+    (* [CTX:A21] Phase: DeclarationValidation; Action: Check whether a value
+       declaration belongs in current context and whether ':=' etc. are legal.
+       Diagnostic: InvalidDeclarationForm / DuplicateDeclaration;
+       Reference: language-ref(4).md lines 425–440; 2056–2083. *)
 
-   Filesystem-selected parser roles:
-     src/appl.fol
-         -> application-entry-file
+(* LEXICAL GRAMMAR: normative forms and explicit specification boundaries.
+   ISO EBNF describes the sequence of characters in tokens. Token priority,
+   longest-run operator registration, encoding and forbidden-reserved spellings
+   are scanner obligations. The OPEN-labelled fragments are NOT approvals of
+   arbitrary source forms. The normative reference does not enumerate their
+   suffix/escape alphabets and these must be supplied before shipping a lexer.
+*)
 
-     src/component.fol
-     components/application/component.fol
-     components/native/component.fol
-     components/dynamicvmrt/component.fol
-     components/packaged/component.fol
-     components/operators/component.fol
-         -> component-surface-file
+ascii letter = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z"
+             | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m" | "n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z" ;
+digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+nonzero decimal digit = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+ascii letter or digit = ascii letter | digit ;
+identifier segment = ascii letter, { ascii letter or digit } ;
+identifier = identifier segment, { "_", identifier continuation segment } ;
+identifier continuation segment = ascii letter or digit, { ascii letter or digit } ;
+(* [LEX:L001] PHASE LEX. First character MUST be ASCII letter. Underscores are
+   permitted only between alphanumeric characters. Reject _x, a_, a__b, 123hr.
+   The single _ is a contextual token, NOT an identifier. Hard-reserved words
+   co, this and fΦλ are not ordinary identifier tokens; fΦλ is a special
+   Unicode-containing reserved spelling despite ASCII-only identifiers.
+   Use IDENTIFIER token recognition followed by reserved-word classification;
+   if scanner splits an invalid uninterrupted identifier, emit InvalidIdentifier
+   rather than silently accepting distinct adjacent tokens. SOURCE 70-98, 612-626.
+   ANTLR: explicit IDENTIFIER lexer rule and reserved tokens before identifier;
+   Bison: lexer returns identifier or reserved token; PEG: negative lookahead
+   against the reserved word after full identifier recognition. *)
 
-     ordinary package files
-         <Name>.fol
-         <Fragment>.unit.fol
-         <StructName>.comp.unit.fol
-         -> the matching package-source-file alternative selected from the
-            externally validated filename class
+name = identifier | "_" ;
+(* [CTX:L002] _ as filename-derived declaration head only in supported surface;
+   as wildcard/discard, parameterized type placeholder or refinement binder,
+   select by grammar context. Diagnostics InvalidDeclarationForm or InvalidSyntax.
+   SOURCE 74-98, 1433-1452. *)
+qualified name = identifier, { ".", identifier } ;
+reference path = ("co" | "this" | "fΦλ" | identifier), { ".", identifier } ;
+(* [RESOLVE:L003] Qualified lookup cannot fall back to unqualified namespaces.
+   Diagnostics UnresolvedSymbol/AmbiguousSymbol/InaccessibleSymbol.
+   SOURCE 951-976. *)
+label = "'", identifier ;
+(* [LEX:L004] A control label starts with apostrophe and identifier, without
+   closing apostrophe. A single-character literal has the closing apostrophe:
+   'outer is a label; 'c' is a character literal. Scanner must distinguish
+   by consuming a valid closing quoted literal where one exists. Diagnostic
+   InvalidLiteral or UnexpectedToken. SOURCE 94-98. *)
 
-     All FoLang source under src/ and components/ uses this common grammar.
-     Filesystem placement supplies the structural role/component kind and the
-     semantic validation context. lib/*.folenc is deserialized rather than
-     source-parsed.
+binary digit = "0" | "1" ;
+octal digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" ;
+hexadecimal digit = digit | "a" | "b" | "c" | "d" | "e" | "f"
+                  | "A" | "B" | "C" | "D" | "E" | "F" ;
+unsigned decimal digits = digit, { digit } ;
+unsigned binary digits = binary digit, { binary digit } ;
+unsigned octal digits = octal digit, { octal digit } ;
+unsigned hexadecimal digits = hexadecimal digit, { hexadecimal digit } ;
 
-   Current-alpha rules that are deliberately explicit here:
-     - A named function block body requires "=" before the body.
-     - An anonymous function literal does not use "=" between signature/body.
-     - Direct declaration/function/block bodies end at "}" and cannot take ";".
-     - Braced expressions/literals still require the enclosing statement ";".
-     - Object construction is Type{field: value, ...}.
-     - A type's arrow tail "T->( ... )" carries two structural meanings that
-       the base and tail shape separate: a derivation applied to T or the result
-       list of a function type. Generic and parameterized type applications use
-       the uniform Type(...) postfix form. Type arguments are positional and
-       bind in the generic declaration's parameter order:
-           co.int->([5])                              derivation
-           co.int->(&, meta={type=out})               derivation, attributes
-           (co.int)->(co.int)                    function type
-           co.List(co.string)                  positional type args
-           co.Map(co.string, co.int)          key, value
-           co.Array(2, co.int, [2,4])              bound values
-       An argument's value may be a type, an integer, or a bracketed list,
-       which is what the Array and Matrix declarations bind.
-     - Generic arguments are positional; `name=value` remains exclusive to
-       metadata and derivation attributes.
-     - A generic collection application is first named by a concrete type alias.
-       That alias is followed directly by its literal body:
-           StringList{"A","B","C"}
-           StringIntMap{"A": 1, "B": 2}
-           IntSet{1,2,3}
-       The resolved type determines the entry interpretation.
-       builtin-collection-type-name records the reference's Builtin Collections
-       registry, which is the closed set of built-in names admissible in that
-       prefix position.
-     - There is no untyped composite literal. Every runtime list, array, set,
-       map, struct, or class value names its concrete type and uses `{ ... }`.
-       Bare `{ ... }` and `[ ... ]` are not primary expressions. Bracketed lists
-       remain available only where a type production explicitly admits a
-       dependent value such as array dimensions. See "Canonical Object and
-       Collection Construction" in the language reference.
-     - .match() means automatic matcher selection;
-       .match(expr) selects an explicit matcher. Bare .match is invalid.
-     - Control-chain vocabulary uses .then(X) for one-shot conditional
-       selection, .loop(block) for single-condition repeated execution,
-       .otherwise(condition) only for another selection condition, and
-       .default(X) only for a terminal selection fallback. A .loop(block) form
-       has exactly one condition and cannot be followed by .otherwise(condition)
-       or .default(X). Element iteration is owned by .each(...) itself: its
-       explicit-binding form takes index/key, value, and the per-element action
-       directly, while its single-argument form takes a callable callback. An
-       .each(...) call cannot be followed by .loop(...). There is no conditionless
-       .otherwise form and no .do control verb in the current alpha profile.
-     - Built-in precedence follows "Built-In Operator Parse Table" in the
-       language reference.
-     - The built-in type-relation operators <: and :> are binary infix
-       relational operators at precedence 350. Relational and equality
-       expressions are non-associative and therefore admit at most one
-       operator at their respective precedence levels.
-     - A co.predicateType declaration has a dedicated named predicate
-       binder inside co.type.where(name => expression). This binder form
-       is not a general lambda-expression and does not relax the collection-only
-       placement rule for |...| => ... lambdas.
-     - The only current-alpha pre-declared operator glyphs are ∪ and ∩. They
-       are active binary infix operators at precedence 500, left associative;
-       missing overload implementations fail during resolution, not parsing.
-     - reserved-future-operator-fixity is a diagnostic-recognition production:
-       encountering an explicitly specification-reserved future fixity in the
-       current alpha profile produces an unsupported-feature parser error.
-     - Examples never enable, disable, or reserve syntax. Active syntax comes
-       from the normative language reference; reserved-future treatment applies
-       only to spellings or forms that reference explicitly identifies as
-       future/reserved.
-     - All built-in @co.* directives, annotations, pragmas and decorators use
-       the single generic annotation application shape, but the complete @co.*
-       name must first match the compiler's predefined built-in metadata
-       registry. An unregistered @co.* name is a parser error. Once a known
-       form is recognized, every supplied field/argument is collected and
-       preserved; fields the frontend already understands may be validated,
-       while unknown/unhandled fields of that known form do not block parsing
-       or frontend artifact generation.
-     - Every named metadata field/attribute and every co.operator
-       declaration attribute uses "=". The same binder applies at every
-       metadata nesting level. The ":" token remains the entry separator for
-       ordinary object values and runtime map literals; it is never a
-       declarative attribute binder.
-     - For a class with ordered direct class parents, `this->parent` and its
-       `this->super` alias select the primary parent. The type-named plural form
-       `this->parents[SomeParent]` aliases `this->classes[SomeParent]`.
-     - `classes[Type]`, `mixins[Type]`, `traits[Type]`, and `interfaces[Type]`
-       are contextual compile-time relationship selectors available through
-       `this`. In a class method `this` denotes the current class/type; in an
-       instance method it denotes the current instance. The key is a complete
-       type name or import-alias-based type name that resolves to a direct entry
-       of the matching ordered @co.dap.oops field. Numeric, string, computed,
-       and runtime type-object keys are invalid. The selector categories are
-       not runtime collections.
-     - Accessible inherited class/mixin fields are grouped by identifier.
-       Matching canonical types merge into one child instance-state slot;
-       mismatching canonical types are a semantic error. Field-level constant,
-       immutable, Shared, locking, and CopyOnWrite policies are rejected on
-       class and mixin storage before merging. The broader accessible level is
-       selected as public > protected > internal, while private fields do not
-       enter the child-visible merge.
-     - A co.class contains ordinary mutable per-instance fields. An
-       Immutable, Shared, or CopyOnWrite policy may target the complete class
-       instance graph, but a selected class-owned field cannot be an
-       independent policy root. Class-associated constant, immutable, global,
-       shared, or locked state belongs to a named co.object.
-     - A co.object is one named singleton declaration and requires
-       ->(for=Target) or ->(for=[Target, ...]). An annotation target denotes an
-       annotation implementation; a homogeneous non-empty class-target list
-       denotes an explicitly associated support object. The association is
-       non-owning, non-structural, non-transitive, and never becomes a managed
-       reference edge merely through for=.
-     - For methods, repeated paths to one canonical declaration deduplicate.
-       Distinct matching concrete methods within one relationship category use
-       the first source in that ordered list. Matching concrete methods across
-       categories require an explicit child resolution. Matching abstract
-       obligations may share one implementation, and matching mandatory
-       virtual slots may share one override.
-     - `forall` is a contextual spelling recognized only in the value of a
-       co.type declaration. Higher-rank parameters and results use the
-       resulting named polymorphic type; functions and anonymous functions do
-       not introduce forall binders directly.
-     - A co.type declaration may have a parameterized declaration head,
-       as in Option(T) co.type or Vector(n) co.type. Declaration parameters
-       are classified from their semantic use in the RHS. A type-position use
-       makes a type parameter; a dependent index/value use under an outermost
-       co.dependentType(...) RHS makes a value parameter. co.dependentType is
-       an RHS type-expression constructor, not a declaration or result kind.
-     - In a signature, `Name co.type;` is an ordinary abstract type slot.
-       `T co.associatedType;` is narrower: T must parameterize at least one
-       required co.type alias whose matching-module definition instantiates
-       a generic container. The module repeats co.associatedType when
-       binding T. An unused associated type is invalid.
-     - Typeclass shape=(F(_)) metadata and F(A)/F(B) contract applications
-       remain a context-bounded higher-kinded exception and are not general
-       type-alias syntax.
+binary integer core = "0", ("b" | "B"), unsigned binary digits ;
+octal integer core = "0", ("o" | "O"), unsigned octal digits ;
+hexadecimal integer core = "0", ("x" | "X"), unsigned hexadecimal digits ;
+decimal integer core = unsigned decimal digits ;
+integer core = binary integer core | octal integer core
+             | hexadecimal integer core | decimal integer core ;
+integer literal = integer core, [ integer suffix ] ;
+integer suffix = ? allowed integer suffix exactly as specified by the normative literal profile ? ;
+(* [LEX:L005 OPEN-LEX-01] SOURCE 100-106. Bases 2/8/10/16 are normative.
+   Prefix spelling and CASE of 0b,0o,0x are NOT explicitly enumerated in the
+   reference: these are candidate spellings inferred from examples/common usage,
+   pending a normative token table. The reference does not enumerate integer
+   suffix spellings, either. Do not accept arbitrary suffixes: integer suffix
+   is an ISO special sequence pending an explicit enumerated list.
+   Reject separators 1'000, 0x1'a, 0b1011'0010. Diagnostics InvalidLiteral.
+   ANTLR: separate INTEGER_BASE rules plus explicitly enumerated suffix fragments;
+   Go: radix-specific digit validator, suffix table; Bison: lexer rules. *)
 
-   Context-sensitive/semantic requirements intentionally remain outside EBNF:
-     filename canonicalization and package ownership; project layout and
-     reachability; component/project-kind placement; import target
-     uniqueness/mutual exclusion; projected-library capability restrictions;
-     interface/signature/typeclass conformance;
-     instance placement/liveness; overload resolution; dependent-index name
-     resolution; generic-argument binding by declared positional order;
-     whether a type prefix on a
-     collection body names a collection type; built-in metadata field schemas
-     beyond frontend-known checks; custom annotation/decorator symbol
-     resolution; annotation target/type checks; operator metadata uniqueness,
-     ranges and arity/fixity compatibility; operator ownership normalization,
-     where an operator belonging to or extending a generic type is associated
-     with that type's canonical declaration identity rather than with operator-level
-     generic parameters; rejection of co.dap.operator + co.dap.generic on the same
-     function-shaped declaration; and all type/runtime semantics.
-     Predicate-type binder scope and immutability, the requirement that its
-     body resolve to co.bool, type-object membership, canonical type
-     identity, and the subtype/supertype meaning of <: and :> are likewise
-     semantic checks outside the context-free grammar.
-     An omitted initializer ordinarily places that storage location in the
-     universal co.const.none state. Refinement-type and concrete dependent-type
-     values are non-none exceptions: they cannot store, receive, pass, return,
-     or otherwise admit co.const.none. Their declarations may omit an
-     initializer, but then denote definitely-uninitialized storage with no
-     readable language-level value. Flow-sensitive definite-initialization
-     analysis must prove a valid assignment on every reachable path before
-     every value-producing access; otherwise the compiler reports
-     Uninitialized. Uninitialized is the canonical case-sensitive name in the
-     language's named diagnostic registry; messages, locations, and internal
-     numeric identifiers may vary without changing that name. The complete
-     registry is normative in the language reference and groups lexical,
-     parser, project, symbol, type, generic, OOP, metadata, operator, effect,
-     execution-model, usage, and backend rejection families. Diagnostic-name
-     selection is semantic metadata rather than a context-free production.
-     Parser recovery uses UnexpectedToken, ExpectedToken, or fallback
-     InvalidSyntax; once a valid AST construct exists, later phases select the
-     most specific applicable registered diagnostic and suppress derivative
-     cascades. A simple assignment target is not a read. The intrinsic
-     isNone() operation is semantically invalid for statically resolved
-     refinement-type and dependent-type values. A construct whose missing-
-     result behavior would substitute co.const.none into such a position is
-     invalid, including applicable continue, return, return_with_error, and
-     execution-model failure paths.
-     Aggregate construction is checked per path. Every refinement/dependent
-     struct field must be initialized before the struct value is returned or
-     read. Class @@new may yield co.uninit, but every successful @@init
-     path must initialize each refinement/dependent field before the instance
-     becomes readable. Each @@init overload is analysed independently;
-     multiple @@new overloads do not merge initialization proofs.
-     For ordinary types that admit none, none is not a singleton and has no
-     stable observable identity: a runtime may reuse or rematerialize its
-     representation between accesses. Only intrinsic value.isNone() reliably
-     observes the state and returns co.const.true or co.const.false. Equality,
-     inequality, identity, ordering, hashing, and other observations involving
-     none are semantically unspecified unless a construct defines explicit
-     none behavior. The backend must not expose raw host-memory contents or
-     backend undefined behavior while implementing this indeterminate
-     language-level state. Optional-argument omission remains a separate state
-     and is not co.const.none.
-     Every co.class declaration has class construction semantics. FoLang
-     has no abstract or unconstructable class category. co.dap.sealed on a
-     class prevents its selection as a parent but does not prevent constructing
-     that class; on a method it prevents overriding but not invocation. A
-     co.mixin is a distinct composition declaration kind with no
-     independent class-instance construction operation, not an unconstructable
-     class.
-     A closed co.variants(...) result is the recommended, non-mandatory
-     representation for expected domain alternatives such as Found/NotFound.
-     Such a declared None variant is an ordinary initialized variant value
-     and is distinct from co.const.none. No general rule requires a variant
-     destination merely because resolution=continue may substitute
-     co.const.none; tooling may issue only an advisory diagnostic for ordinary
-     none-admitting types. Refinement/dependent result positions are the strict
-     exception and reject the none substitution. Continue never manufactures
-     a user-declared variant constructor.
-     Object-association target resolution, homogeneous target-kind checking,
-     duplicate-target rejection, singleton lifetime, access rules, and the
-     prohibition against propagating class inheritance or class-instance
-     object policies through a for= association are semantic checks outside
-     the context-free grammar. Rejection of field-level policy metadata on
-     class/mixin storage and rejection of a class-owned selected field as an
-     independent makeImmutable/makeShared/copyOnWrite policy root are likewise
-     semantic checks.
-     Every recoverable effect is an instance of a class satisfying the standard
-     co.error interface. co.AbstractError is the standard
-     co.mixin supplying common error state and concrete behavior; custom
-     error classes normally compose that mixin while declaring co.error as
-     an interface. The mixin is not a base class and has no independent
-     class-instance construction semantics. Exact matching composed methods
-     may satisfy interface slots; explicit source mappings use co.dap.implement on the consuming
-     class. co.dap.implementation remains the distinct runtime-operation
-     marker. co.runtime.operation.effect.emit is the backend-neutral
-     emission operation and accepts only co.error. Recoverable backend
-     failures must be translated to such class instances. Fatal failures do not
-     satisfy co.error and cannot participate in effect metadata, handling,
-     resolution, or propagation.
-     Effect declaration and handling use separate placements. co.dap.effects
-     is legal only on ordinary callable declarations/definitions and requires
-     one emits list advertising known effects that may leave that callable. It
-     is invalid on co.dap.executionmodel declarations. Every emits item must be
-     a class satisfying co.error. The list is open and non-exhaustive:
-     absence of co.dap.effects advertises no explicit effects but does not
-     prohibit undeclared effects from propagating.
-     co.dap.onEffect is illegal as declaration metadata and is parsed only by
-     effect-handled-call-expression immediately before one call expression.
-     Each direct qualified-name field of co.dap.onEffect must resolve to a valid
-     effect type; it need not appear in the callee's open advertised set. Each
-     ordinary-call record must contain exactly one singular resolution equal to
-     continue, retry, return, return_with_error, or propagate. The optional
-     handlers field must be a non-empty ordered list of accessible caller-side
-     module values matching co.EffectHandler. For a call whose resolved
-     callee is a co.dap.executionmodel declaration, each record instead requires
-     a non-empty handlers list and forbids resolution; return_with_error is
-     implicit and fixed by the language. Any explicit resolution is invalid.
-     That signature constrains only handle(error co.error)->(); each
-     concrete handle implementation may independently carry co.dap.effects,
-     and both its advertised and unexpected effects may escape the handler.
-     co.dap.onEffect is forbidden throughout an effect-handler module,
-     including call sites in private handler functions, so a handler cannot
-     start a nested local effect-handling pipeline.
-     Their handle(error co.error)->() functions execute synchronously in
-     list order before the resolution. Ordinary calls use the receiving caller
-     context; execution-model calls use the context observing the effect before
-     completion is published.
-     If handler H emits recoverable effect E1 while handling original effect
-     E0, remaining handlers are skipped and E0's selected resolution is
-     cancelled. The standard library creates a co.GenericError class
-     instance satisfying co.error and wrapping E0, E1, H, and available
-     causal/source/runtime diagnostic context. At an ordinary call
-     this wrapper propagates from the enclosing caller; at an execution-model
-     boundary it is returned through the ordinary error-result position and
-     otherwise unproduced none-admitting results receive co.const.none. Such a
-     missing-result path is invalid for refinement/dependent positions. The wrapper is not
-     reprocessed by the same handler list. GenericError is not created for
-     normal propagate or return_with_error paths, which preserve E0, and a
-     fatal handler failure terminates immediately without wrapping.
-     retry requires retry={max_attempts=PositiveCompileTimeInteger,
-     on_exhausted=TerminalResolution}; TerminalResolution is continue, return,
-     return_with_error, or propagate. Receiver and argument expressions are
-     evaluated once and their values are reused by retry. continue substitutes
-     co.const.none for each missing call result. return and return_with_error
-     likewise use co.const.none for otherwise unproduced caller result slots;
-     return_with_error is checked against the enclosing caller's error result.
-     Propagate and unmatched effects leave the caller whether or not they were
-     explicitly advertised; statically known escaping effects are included in
-     computed outgoing symbol metadata. Every co.dap.executionmodel declaration
-     must expose exactly one co.error-compatible result and forms an effect
-     boundary: its first observed unhandled recoverable effect is converted to
-     that ordinary result, unmatched effects receive the same conversion without
-     handlers, and no recoverable effect propagates to the submitting caller.
-     Known internal effects may remain implementation metadata but are not
-     advertised outward. For concurrent/parallel execution, first observed may
-     depend on scheduling unless a model defines deterministic priority.
-     There is no effects wrapper, resolutions list, or invoke resolution in
-     co.dap.onEffect.
-     co.dap.defer provides no injected error or completion-status binding; it
-     registers explicitly parameterized completion work for LIFO execution on
-     every enclosing-function exit after registration is reached.
+unsigned decimal exponent = ("e" | "E"), [ "+" | "-" ], unsigned decimal digits ;
+unsigned binary exponent = ("p" | "P"), [ "+" | "-" ], unsigned decimal digits ;
+decimal fractional core = unsigned decimal digits, ".", unsigned decimal digits ;
+decimal float core = decimal fractional core, [ unsigned decimal exponent ]
+                   | unsigned decimal digits, unsigned decimal exponent ;
+hexadecimal fractional core = "0", ("x" | "X"), unsigned hexadecimal digits,
+                              ".", unsigned hexadecimal digits ;
+hexadecimal float core = hexadecimal fractional core, [ unsigned binary exponent ]
+                       | "0", ("x" | "X"), unsigned hexadecimal digits,
+                         unsigned binary exponent ;
+float core = decimal float core | hexadecimal float core ;
+float literal = float core, [ float suffix ] ;
+float suffix = ? permitted float suffix from the selected normative backend contract ? ;
+(* [LEX:L006 OPEN-LEX-02] SOURCE 100-106. No sign in numeric tokens.
+   1.0, 0.10, 1e5 valid; 1. and .10 invalid as float forms. 0x hexadecimal
+   float family valid in principle. Exact hexadecimal exponent requirement,
+   prefix CASE, and suffix spelling are not fully enumerated by the reference;
+   productions above are a candidate common interpretation, not an extension.
+   Backend-specific float suffix requires selected backend/compiler support:
+   diagnostics InvalidLiteral/UnsupportedBackendFeature. Scanner chooses the
+   longest VALID float token before integer, without consuming a range ..
+   or member . token as a float radix point. Use prefix +/- expression operators.
+   ANTLR: FLOAT_LITERAL before INTEGER_LITERAL with longest match;
+   Go: numeric FSM retaining lookahead on '.', exponent and suffix. *)
+
+string literal = '"', { string character }, '"' ;
+string character = ? a permitted UTF-8 string character or escape sequence ? ;
+char literal = "'", character payload, "'" ;
+character payload = ? exactly one permitted character or character escape ? ;
+(* [LEX:L007 OPEN-LEX-03] SOURCE 70-112. The source defines UTF-8 and shows
+   quoted strings / closing-apostrophe character literals, but does NOT fully
+   enumerate string escapes, raw strings, Unicode escapes, allowed control
+   characters, or whether a string may contain physical newlines. Therefore
+   neither `string character` nor `character payload` may be treated as `any`.
+   Supply exact per-token code-point and escape rules after specification
+   resolution. Diagnostics InvalidLiteral and InvalidIdentifier for bad UTF-8.
+   ANTLR: lexical modes or STRING/CHAR fragments; Go: UTF-8 decoder and escape
+   FSM; Bison: lexer; PEG: ordered, bounded literal recognition. *)
+
+scalar literal = string literal | char literal | integer literal | float literal
+               | "co.const.true" | "co.const.false" | "co.const.none" ;
+(* [LEX:L008] Those co.const.* forms are qualified names resolved to standard
+   constants, not single hard-reserved lexical keywords. SOURCE 612-626,
+   2056-2083. Distinguish token structure from semantic constant resolution. *)
+
+space separator = " " | ? horizontal tab U+0009 ? | ? form feed U+000C ? ;
+line terminator = ? CR U+000D ? | ? LF U+000A ?
+                | ? CR U+000D followed by LF U+000A ? ;
+line comment = "/", "/", { line comment character }, [ line terminator ] ;
+line comment character = ? any valid source code point except CR or LF ? ;
+block comment = "/", "*", { block comment character }, "*", "/" ;
+block comment character = ? source character sequence excluding the first subsequent */ delimiter ? ;
+ignored separator = space separator | line terminator | line comment | block comment ;
+(* [LEX:L009] Comments are scanned BEFORE any custom operator glyph runs.
+   Block comments are NON-NESTING and end at the first */. Line comments end
+   BEFORE the next CR or LF. Whitespace and comments separate tokens; a newline
+   NEVER terminates a statement; there is NO automatic semicolon insertion.
+   Whitespace is generally discarded, but token boundaries and source spans
+   must be preserved. SOURCE 108-138. ANTLR: -> skip or hidden channel for
+   whitespace/comments; Bison/Go: lexer skip logic with span tracking. *)
+
+(* [LEX:L010] Registered custom operators: scan an uninterrupted complete
+   symbolic run against the active operator table; do not simply split an
+   unrecognized run into recognizable prefix operators. Built-ins and registered
+   custom operators are distinguished from structural punctuation, literals
+   and comment openers. Unknown complete run -> UnknownOperator. Prefix/infix/
+   postfix legality and precedence are parser responsibilities. SOURCE 630-710.
+   ANTLR: token adapter/custom TokenSource or explicit operator token class;
+   Bison: scanner returns operator kind + metadata; Go Pratt parser uses
+   registered binding power and associativity. *)
+
+(* [LEX:L011] Scanner coverage not expressible by context-free productions:
+   (1) Source is UTF-8; optional BOM U+FEFF only at file offset zero.
+   (2) Invalid UTF-8 or BOM elsewhere must reject.
+   (3) Unicode characters are permitted where grammar requires them, e.g. fΦλ
+       and built-in operator glyphs ∪ ∩; ordinary identifiers remain ASCII.
+   (4) Numeric sign is never part of a normal literal token; a signed pattern
+       may recognize a sign separately in its own grammar context.
+   (5) Longest valid token recognition must not accidentally swallow .., ..., 
+       <.., ..<, <..< or other composite structural operators.
+   SOURCES 70-112, 630-710. *)
+
+(* [CTX:A34] @co.dap.enablepartialparams is now an explicitly registered built-in
+   ANNOTATION (language-ref(4).md line 4751). Presence permits candidate partial
+   parameter call handling; the annotation does not itself establish that a given
+   call is a legal overload. Check call eligibility in callable analysis. *)
+
+(* Metadata. Every record binder uses '='; NEVER ':' in metadata. *)
+metadata name           = "@", reference path ;
+    (* [RESOLVE:A09] Phase: RESOLVE; Action: Identify registered DIRECTIVE/PRAGMA/ANNOTATION/DECORATOR or valid user metadata.
+       Diagnostic: UnresolvedMetadataForm / InvalidMetadataPlacement; Reference: language-ref(4).md lines 4746–4752; 4756–4830. *)
+directive               = metadata application ;            (* [SEM] built-in DIRECTIVE registry *)
+pragma                  = metadata application ;            (* [SEM] built-in PRAGMA registry *)
+annotation              = metadata application ;            (* [SEM] builtin/user annotation *)
+decorator               = metadata application ;            (* [SEM] builtin/user decorator *)
+metadata application    = metadata name, [ "(", [ metadata args ], ")" ] ;
+(* [H004] PHASE: PARSE,CONTEXT.
+   ACTION: Metadata application self-delimits, never needs trailing semicolon. Attach according to registered category and target; call-site prefixes must attach to immediate call only.
+   DIAGNOSTIC: InvalidMetadataPlacement / InvalidMetadataTarget.
+   PORTING: ANTLR distinguish metadata prefix context via surrounding parse rule; defer registry validation to Go.
+   SOURCE: language-ref(4).md lines 114-138; 4136-4174; 4743-4890.
+*)
+    (* [PARSE:A09] Phase: PARSE; Action: Metadata self-delimits; no semicolon; attachment to following declaration or immediate call is contextual.
+       Diagnostic: InvalidMetadataPlacement / InvalidMetadataTarget; Reference: language-ref(4).md lines 114–138; 4136–4174. *)
+metadata args           = metadata arg, { ",", metadata arg }, [ "," ] ;
+metadata arg            = [ identifier, "=" ], metadata value ;
+metadata value          = metadata record | metadata list | metadata expression ;
+metadata record         = "{", [ metadata fields ], "}" ;
+metadata fields         = metadata field, { ",", metadata field }, [ "," ] ;
+metadata field          = identifier, "=", metadata value ;
+    (* [PARSE:A10] Phase: PARSE; Action: Metadata record binder is =; : belongs to construction/matching contexts.
+       Diagnostic: InvalidMetadataField; Reference: language-ref(4).md lines 4756–4830. *)
+metadata list           = "[", [ metadata value, { ",", metadata value }, [ "," ] ], "]" ;
+metadata expression     = expression | type expression ;    (* [SEM] recognized metadata fields *)
+(* [H005] PHASE: PARSE,RESOLVE.
+   ACTION: Metadata field-specific parse: built-in generic aliases[].type parses using type-expression grammar. Ordinary user annotation may not change parsing.
+   DIAGNOSTIC: InvalidMetadataField / InvalidMetadataValue.
+   PORTING: Avoid naive ambiguous expression|type expression ordered choice. Dispatch by registered built-in field specification or preserve neutral expression tree and validate.
+   SOURCE: language-ref(4).md lines 3012-3067; 4743-4830.
+*)
+    (* [OPEN:O07] Phase: MetadataParsing; Action: Builtin fields may require
+       the type-expression grammar (notably generic aliases[].type); arbitrary
+       user metadata cannot change parsing or introduce a generic binder.
+       Diagnostic: InvalidMetadataValue / InvalidMetadataField;
+       Reference: language-ref(4).md lines 3012–3067; 4756–4830. *)
+
+(* File-backed definitions, aggregates, units and contracts. *)
+kind declaration        = aggregate declaration | contract declaration | behavior declaration
+                        | singleton declaration | source unit declaration
+                        | enum declaration | union declaration | component declaration
+                        | instance declaration | matcher declaration ;
+    (* [CTX:A42] Phase: CTX; Action: Validate kind legal in source file/owner; _, kind name, and member surface subject to file rules.
+       Diagnostic: InvalidDeclarationForm / InvalidSourcePlacement; Reference: language-ref(4).md lines 1427–1471; 2891–2902. *)
+kind name               = "co.struct" | "co.cstruct" | "co.class" | "co.interface"
+                        | "co.trait" | "co.mixin" | "co.extension" | "co.module"
+                        | "co.signature" | "co.unit" | "co.enum" | "co.union"
+                        | "co.object" | "co.matcher" | "co.typeclass" | "co.instance"
+                        | "co.component" | "co.block" ;
+kind arguments          = "->", "(", [ metadata args ], ")" ;
+    (* [CTX:A12] Phase: CTX; Action: Classify owner-specific arguments (extension fortype, instance for/types, module matches); do not treat as ordinary arrow type.
+       Diagnostic: InvalidDeclarationForm / InvalidMetadataField; Reference: language-ref(4).md lines 1677–1738; 1831–1855. *)
+kind body               = "{", { member item }, "}" ;
+(* [H006] PHASE: CONTEXT.
+   ACTION: Kind-specific member admission: enum states only; struct fields; trait/mixin contract, class members; no unrestricted nesting.
+   DIAGNOSTIC: InvalidDeclarationForm.
+   PORTING: Can use permissive structural parse + owner validation, or separate parser rules keyed by known kind name.
+   SOURCE: language-ref(4).md lines 1427-1471; 1553-1738; 2005-2052.
+*)
+    (* [CTX:A42] Phase: CTX; Action: Member admissibility varies by kind: enum states only, struct data, class members, module contracts etc.
+       Diagnostic: InvalidDeclarationForm; Reference: language-ref(4).md lines 1454–1471; 1553–1738; 2005–2052. *)
+member item             = { annotation | decorator }, ( declaration | statement | enum state ) ;
+    (* [CTX:A42] Phase: CTX; Action: Do not admit every declaration/statement in every kind. File kind controls member grammar and validator.
+       Diagnostic: InvalidDeclarationForm; Reference: language-ref(4).md lines 1427–1471; 2005–2052. *)
+                         (* [SEM] member categories depend on enclosing kind *)
+enum state              = identifier, [ "(", parameter list, ")" ], [ "," ] ;
+(* [H024] PHASE: CONTEXT,TYPECHECK.
+   ACTION: Enum members only in enum body; parameterized states are named-argument callable values; zero-parameter state is a value, not zero-arg function.
+   DIAGNOSTIC: InvalidDeclarationForm / TypeMismatch.
+   PORTING: Use enum symbol state kind to validate state calls and required name=value arguments.
+   SOURCE: language-ref(4).md lines 2005-2052.
+*)
+    (* [SEM:A23] Phase: SEM; Action: Parameterized states require named payload declarations; zero-payload state is a value, not callable.
+       Diagnostic: InvalidDeclarationForm / TypeMismatch; Reference: language-ref(4).md lines 2005–2052. *)
+
+(* Type declarations and type expressions. *)
+type declaration        = type decl head, type decl kind, "=", type expression, ";"
+                        | name, "co.associatedType", [ "=", type expression ], ";" ;
+(* [H025] PHASE: CONTEXT.
+   ACTION: co.associatedType allowed in signature/module contract; class co.type alias restricted to generic class rules.
+   DIAGNOSTIC: InvalidAssociatedTypeBinding / InvalidGenericDeclaration.
+   PORTING: Owner-specific semantic check after structural parse.
+   SOURCE: language-ref(4).md lines 1278-1294; 3421-3475.
+*)
+    (* [CTX:A43] Phase: CTX; Action: co.associatedType permitted in signature/module contracts; class co.type alias only allowed by generic-class rule.
+       Diagnostic: InvalidAssociatedTypeBinding / InvalidGenericDeclaration; Reference: language-ref(4).md lines 1278–1294; 3421–3475. *)
+type decl head          = name, [ "(", identifier, { ",", identifier }, ")" ] ;
+    (* [CTX:A16] Phase: CTX; Action: Parameterized co.type family is distinct from @co.dap.generic structs/classes/functions.
+       Diagnostic: InvalidGenericDeclaration; Reference: language-ref(4).md lines 1262–1276; 3747–3768. *)
+type decl kind          = "co.type" | "co.newtype" | "co.opaquetype"
+                        | "co.refinementType" | "co.predicateType"
+                        | "co.subtype" | "co.supertype" | "co.kind" | "co.delegate" ;
+type expression         = type union ;
+    (* [RESOLVE:A19] Phase: RESOLVE; Action: Parse under type context; resolve named derived types, generic markers and type/value argument classes.
+       Diagnostic: UnresolvedSymbol / TypeMismatch; Reference: language-ref(4).md lines 579–607; 1334–1422. *)
+type union              = type postfix, { "|", type postfix } ;
+type postfix            = type primary, { type application | derived tail | type member } ;
+    (* [PARSE:A20] Phase: PARSE; Action: Type application/member projection can be syntactically similar to expression calls; type context owns parse.
+       Diagnostic: InvalidDependentIndex / TypeMismatch; Reference: language-ref(4).md lines 1179–1226; 3463–3475. *)
+type primary            = reference path | generic marker | function type
+                        | parenthesized type | variant type | data type
+                        | forall type | exists type | dependent type
+                        | generic type marker | refinement type
+                        | type predicate expression ;
+(* [H007] PHASE: PARSE,RESOLVE.
+   ACTION: Type position is established by enclosing syntax. Generic markers from immediate metadata; co.forall/co.exists only complete named co.type RHS; avoid expression-token guessing.
+   DIAGNOSTIC: InvalidGenericDeclaration / UnresolvedSymbol.
+   PORTING: ANTLR parse same identifier as type reference; resolve later using generic-owner environment.
+   SOURCE: language-ref(4).md lines 2966-3010; 3477-3507; 3677-3744.
+*)
+    (* [RESOLVE:A19] Phase: RESOLVE; Action: Contextual type vs expression: co.forall/co.exists valid only full RHS named co.type declarations.
+       Diagnostic: InvalidGenericDeclaration / InvalidSyntax; Reference: language-ref(4).md lines 3477–3507; 3677–3744. *)
+generic marker          = identifier ;                         (* [SEM] annotation-owned *)
+(* [H008] PHASE: RESOLVE.
+   ACTION: Identifier is generic marker only when declared in immediately attached @co.dap.generic(types=[...]); otherwise ordinary type lookup.
+   DIAGNOSTIC: InvalidGenericDeclaration / UnresolvedSymbol.
+   PORTING: Go semantic classifier, not lexer keyword and not ANTLR semantic predicate.
+   SOURCE: language-ref(4).md lines 2966-3010.
+*)
+parenthesized type      = "(", type expression, ")" ;
+type application        = "(", [ type or value args ], ")" ;
+type or value args      = ( type expression | expression ), { ",", (type expression | expression) } ;
+(* [H009] PHASE: RESOLVE,TYPECHECK.
+   ACTION: Determine type arguments versus dependent value indices from resolved type constructor signature and context, not token spelling.
+   DIAGNOSTIC: InvalidDependentIndex / TypeMismatch.
+   PORTING: Use typed AST intermediate; do not force expression/type choice before symbol resolution.
+   SOURCE: language-ref(4).md lines 1179-1199; 5217-5409.
+*)
+    (* [RESOLVE:A20] Phase: RESOLVE; Action: Determine type arguments vs dependent value indices using resolved target and type position.
+       Diagnostic: InvalidDependentIndex / TypeMismatch; Reference: language-ref(4).md lines 1179–1199; 5217–5409. *)
+type member             = ".", identifier ;
+function type           = "(", [ type expression, { ",", type expression } ], ")",
+                          "->", "(", [ type expression, { ",", type expression } ], ")" ;
+    (* [PARSE:A19] Phase: PARSE; Action: Distinguish parenthesized grouping from arrow-shaped callable type by lookahead to ->. Derived callable type must be named where required.
+       Diagnostic: InvalidSyntax / TypeMismatch; Reference: language-ref(4).md lines 1334–1350; 3217–3239. *)
+derived tail            = "->", "(", derived form, ")" ;
+derived form            = pointer form | reference form | "@" | "^" | ".."
+                        | array form | slice form ;
+pointer form            = "*", { "*" } ;
+reference form          = "&" | "&&" | "~" ;
+array form              = "[", [ array dimension, { ",", [ array dimension ] } ], "]"
+                        | "[", ".", "]" | "[", "*", "]"
+                        | "[", "...", "]"
+                        | "[", "]", "[", "]", { "[", "]" } ;
+array dimension         = expression ;                     (* [SEM] compile-time index *)
+slice form              = "[", ":", "]" ;
+variant type            = "co.variants", "(", variant alternative,
+                          { ",", variant alternative }, ")" ;
+    (* [SEM:A16] Phase: SEM; Action: Parameterized closed ADT: family parameters and variant payloads checked against declaration binders.
+       Diagnostic: InvalidGenericDeclaration / TypeMismatch; Reference: language-ref(4).md lines 1262–1276; 579–607. *)
+variant alternative     = identifier, [ "(", type expression, { ",", type expression }, ")" ] ;
+data type               = "co.data", "(", variant alternative,
+                          { ",", variant alternative }, ")" ;
+    (* [SEM:A16] Phase: SEM; Action: Concrete closed ADT; do not infer parameterized declaration-head form from variant grammar.
+       Diagnostic: InvalidGenericDeclaration; Reference: language-ref(4).md lines 1296–1308. *)
+forall type             = ("co.forall" | "co.polymorphic"), "(", binder set,
+                          ",", type expression, ")" ;
+(* [H020] PHASE: CONTEXT,RESOLVE.
+   ACTION: co.forall and alias co.polymorphic only as complete RHS of named co.type; binder private to constructor.
+   DIAGNOSTIC: InvalidGenericDeclaration.
+   PORTING: Keep binder scope independent of declaration-generic marker scope.
+   SOURCE: language-ref(4).md lines 3677-3744.
+*)
+    (* [CTX:A17] Phase: CTX; Action: Only complete RHS of named co.type; binder belongs to this expression, never to consumer function.
+       Diagnostic: InvalidGenericDeclaration / InvalidSyntax; Reference: language-ref(4).md lines 3677–3744. *)
+exists type             = "co.exists", "(", binder set, ",", existential body, ")" ;
+(* [H021] PHASE: RESOLVE,TYPECHECK.
+   ACTION: Existential witnesses scoped to each constructed package and correlated across its members, not inferred as globally shared.
+   DIAGNOSTIC: GenericResolutionFailure / TypeMismatch.
+   PORTING: AST binder IDs must remain unique per package; type checker validates member correlation.
+   SOURCE: language-ref(4).md lines 3477-3675.
+*)
+    (* [CTX:A18] Phase: CTX; Action: Only complete RHS of named co.type; retain correlated hidden witness across members.
+       Diagnostic: InvalidGenericDeclaration / GenericResolutionFailure; Reference: language-ref(4).md lines 3477–3675. *)
+binder set              = "{", identifier, { ",", identifier }, "}" ;
+existential body        = "(", existential member, { ",", existential member }, ")" ;
+existential member      = identifier, "=", type expression ;
+dependent type          = "co.dependentType", "(", type expression, ")" ;
+    (* [SEM:A20] Phase: SEM; Action: Only RHS co.type constructor; dependent indices resolved and normalized after parse.
+       Diagnostic: InvalidDependentIndex / DependentTypeMismatch; Reference: language-ref(4).md lines 1179–1199. *)
+generic type marker     = "co.generic", "(", identifier, ")" ;
+(* [H022] PHASE: CONTEXT,RESOLVE.
+   ACTION: co.generic(T) valid only as complete RHS for class-owned co.type alias inside its immediately generic class; T bound to that class.
+   DIAGNOSTIC: InvalidGenericDeclaration.
+   PORTING: Reject nested embedding or use in free type declarations during semantic validation.
+   SOURCE: language-ref(4).md lines 3448-3461.
+*)
+    (* [CTX:A43] Phase: CTX; Action: Only entire RHS of class-owned co.type alias within @co.dap.generic class; T must be owned marker.
+       Diagnostic: InvalidGenericDeclaration; Reference: language-ref(4).md lines 3448–3461. *)
+                         (* [SEM] only entire RHS of generic class-owned alias *)
+refinement type         = "(", type expression, ")", ".where", "(", expression, ")" ;
+    (* [SEM:A15] Phase: SEM; Action: Predicate applies to values of base type, not candidate type objects; check initialization/constraints.
+       Diagnostic: ConstraintViolation / Uninitialized; Reference: language-ref(4).md lines 1166–1177. *)
+type predicate expression = reference path, ".where", "(", expression, ")" ;
+
+(* Callables *)
+function declaration    = function head, ( "=", callable body | "=", expression, ";" | function chain ) ;
+(* [H010] PHASE: RESOLVE,VALIDATE.
+   ACTION: Canonical overload identity determined from owner, receiver and parameters; never from result type. Ineligible callable categories reject overload.
+   DIAGNOSTIC: OverloadNotAllowed / DuplicateCallableSignature.
+   PORTING: Collect callable signatures in symbol tables after parse, then check collisions.
+   SOURCE: language-ref(4).md lines 218-238; 2988-3010; 3146-3167.
+*)
+    (* [SEM:A32] Phase: SEM; Action: Check overload eligibility per declaration, canonical identity, normalized signature; result type never distinguishes overloads.
+       Diagnostic: OverloadNotAllowed / DuplicateCallableSignature; Reference: language-ref(4).md lines 218–238; 2988–3010; 3146–3167. *)
+function head           = [ receiver ], identifier, function parameter groups,
+                          [ result signature ]
+                        | identifier, reference path, "(", [ callable argument names ], ")" ;
+(* [H011] PHASE: PARSE,RESOLVE.
+   ACTION: Distinguish ordinary callable, explicit receiver, and implementation of named callable type by declaration shape and resolved type category.
+   DIAGNOSTIC: InvalidReceiver / InvalidDeclarationForm.
+   PORTING: A small ambiguous AST can be finalized after symbol lookup; do not guess by capitalization.
+   SOURCE: language-ref(4).md lines 2116-2335.
+*)
+    (* [PARSE:A19] Phase: PARSE; Action: Distinguish receiver, named callable-type implementation, and ordinary typed parameter groups using syntax+resolved type.
+       Diagnostic: InvalidReceiver / InvalidDeclarationForm; Reference: language-ref(4).md lines 2116–2335; 2314–2335. *)
+receiver                = "(", [ identifier ], type expression, ")" ;
+function parameter groups = parameter group, { parameter group } ;
+    (* [SEM:A35] Phase: SEM; Action: Multiple groups identify currying; do not conflate with placeholder partial calls or bound callables.
+       Diagnostic: InvalidDeclarationForm / TypeMismatch; Reference: language-ref(4).md lines 2175–2189; 2262–2311. *)
+parameter group         = "(", [ parameter list ], ")" ;
+parameter list          = parameter, { ",", parameter }, [ "," ] ;
+parameter               = [ "~" ], identifier, [ "?" ], type expression,
+                          [ "=", expression ]
+                        | "...", identifier, type expression ;
+(* [H012] PHASE: PARSE,TYPECHECK.
+   ACTION: Named ~, optional ?, default =, and variadic ... have different semantics. Optional parameter ? does not mean partial argument ? hole.
+   DIAGNOSTIC: InvalidDeclarationForm / TypeMismatch.
+   PORTING: Use separate optionalParam and partialArg CST nodes.
+   SOURCE: language-ref(4).md lines 2190-2244; 2262-2311.
+*)
+    (* [SEM:A35] Phase: SEM; Action: Named ~, optional ?, default = and variadic ... modifiers have distinct binding semantics.
+       Diagnostic: InvalidDeclarationForm / TypeMismatch; Reference: language-ref(4).md lines 2190–2244. *)
+result signature        = "->", "(", [ type expression, { ",", type expression } ], ")" ;
+callable argument names = identifier, { ",", identifier } ;
+callable body           = block ;
+function chain          = "=>>", expression, ";" ;
+    (* [SEM:A35] Phase: SEM; Action: =>> chaining is function-definition continuation; $1..$N bind previous result positions.
+       Diagnostic: InvalidReturn / TypeMismatch; Reference: language-ref(4).md lines 2499–2517. *)
+lifecycle declaration   = "@@", ("new" | "init"), parameter group,
+                          [ result signature ], "=", block ;
+(* [H027] PHASE: VALIDATE.
+   ACTION: @@new/@@init customization limited by generic class lifecycle=true and proper accessibility; :: is invocation only.
+   DIAGNOSTIC: InvalidLifecycleDeclaration.
+   PORTING: Validate in class-specific pass, not name resolution heuristic.
+   SOURCE: language-ref(4).md lines 2963-2964; 4922-5105.
+*)
+    (* [SEM:A28] Phase: SEM; Action: @@new/@@init only source-customizable in eligible generic classes with lifecycle=true; distinguish :: call.
+       Diagnostic: InvalidLifecycleDeclaration; Reference: language-ref(4).md lines 2963–2964; 4922–5105. *)
+named block declaration = identifier, "co.block", "=", block ;
+
+(* Statements and scoped blocks *)
+block                   = "{", { block item }, "}" ;
+(* [H023] PHASE: PARSE.
+   ACTION: Direct declaration/function body ends at } without trailing semicolon; constructor or braced expression statement needs ;. Newline never terminates.
+   DIAGNOSTIC: ExpectedToken / InvalidSyntax.
+   PORTING: TokenStream must retain explicit ; token; never perform automatic semicolon insertion.
+   SOURCE: language-ref(4).md lines 108-138; 1970-1999.
+*)
+    (* [CTX:A22] Phase: CTX; Action: Direct body closes with } (no trailing semicolon); braced expression statement needs semicolon after }.
+       Diagnostic: ExpectedToken / InvalidSyntax; Reference: language-ref(4).md lines 114–138; 1970–1999. *)
+block item              = { annotation | decorator }, ( declaration | statement ) ;
+    (* [CTX:A42] Phase: CTX; Action: Block-scoped function/anonymous/nested categories governed by ownership and metadata placement.
+       Diagnostic: InvalidDeclarationForm; Reference: language-ref(4).md lines 2133–2173; 2358–2445. *)
+statement               = variable statement | assignment statement
+                        | result statement | advance statement | exit statement
+                        | expression statement | labeled block | block
+                        | loop statement ;
+variable statement      = identifier, type expression, [ "=", expression ], ";"
+                        | identifier, (":=" | "?=" | "::="), expression, ";" ;
+    (* [PARSE:A21] Phase: PARSE; Action: := ?= ::= statement-level definitions, not infix operators; no prior declaration for := in same scope.
+       Diagnostic: DuplicateDeclaration / InvalidAssignment; Reference: language-ref(4).md lines 2056–2083; 688–710. *)
+assignment statement    = assignable, assignment operator, expression, ";" ;
+    (* [SEM:A21] Phase: SEM; Action: Assignment target mutable and type-compatible; do not treat :=, ?=, ::= as assignment operators.
+       Diagnostic: InvalidAssignment / MutationNotAllowed; Reference: language-ref(4).md lines 2056–2083. *)
+assignment operator     = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**="
+                        | "&=" | "^=" | "|=" ;
+result statement        = "$", "=>", [ expression, { ",", expression } ], ";" ;
+advance statement       = "$", "->>", [ expression ], ";" ;
+exit statement          = "$", "->|", [ label ], ";" ;
+labeled block           = label, ":", block ;
+    (* [RESOLVE:A02] Phase: RESOLVE; Action: Control label is separate token family; exit must resolve to permitted enclosing label.
+       Diagnostic: UnresolvedSymbol / InvalidSyntax; Reference: language-ref(4).md lines 94–98; 1991–1999. *)
+loop statement          = "lock", "(", expression, ")", block ; (* one documented statement form *)
+expression statement    = expression, ";" ;
+assignable              = reference path, { ".", identifier | index suffix } ;
+
+(* Expressions are parsed using the authoritative precedence table; the
+   stratified grammar below covers the built-in precedence bands. Custom
+   operators are resolved from the registered operator table. *)
+expression              = assignment expression ;
+(* [H015] PHASE: PREPARSE,PARSE.
+   ACTION: Precedence/fixity/associativity are determined by built-in table plus registered custom operators. No silent operator-run splitting.
+   DIAGNOSTIC: UnknownOperator / InvalidOperatorDeclaration.
+   PORTING: ANTLR fixed left-recursive precedence grammar cannot dynamically change precedence without re-generation; use separate Pratt expression parser or token stream custom operator integration.
+   SOURCE: language-ref(4).md lines 630-710; 895-899.
+*)
+    (* [PARSE:A07] Phase: PARSE; Action: Use builtin precedence table + registered operator table; left-to-right evaluation is independent of grouping.
+       Diagnostic: UnknownOperator / InvalidSyntax; Reference: language-ref(4).md lines 630–710. *)
+assignment expression   = logical or expression,
+                          [ assignment operator, assignment expression ] ;
+(* [H014] PHASE: PARSE,VALIDATE.
+   ACTION: Assignment listed at precedence 10, but statement/expression allowance requires source-form validation; ::=/?:=/:= remain statement-level.
+   DIAGNOSTIC: InvalidAssignment / InvalidSyntax.
+   PORTING: Do not add := as generic infix token. If ANTLR parsing ambiguous, restrict to assignment statement first.
+   SOURCE: language-ref(4).md lines 656-710; 2056-2083.
+*)
+    (* [OPEN:O01] Phase: OPEN; Action: Derivation represents documented precedence 10; assignment-as-expression contexts need confirmation against source-specific restrictions.
+       Diagnostic: InvalidAssignment / InvalidSyntax; Reference: language-ref(4).md lines 688–710. *)
+logical or expression   = logical and expression, { "||", logical and expression } ;
+logical and expression  = bitwise or expression, { "&&", bitwise or expression } ;
+bitwise or expression   = bitwise xor expression, { "|", bitwise xor expression } ;
+bitwise xor expression  = bitwise and expression, { "^", bitwise and expression } ;
+bitwise and expression  = equality expression, { "&", equality expression } ;
+equality expression     = comparison expression, [ ("==" | "!="), comparison expression ] ;
+comparison expression   = range expression, [ ("<" | "<=" | ">" | ">=" | ":>" | "<:"), range expression ] ;
+range expression        = additive expression,
+                          [ (".." | "<.." | "..<" | "<..<"), [ additive expression ] ] ;
+    (* [PARSE:A07] Phase: PARSE; Action: Range operators non-associative; omitted bounds allowed only in contexts defined by range syntax.
+       Diagnostic: InvalidSyntax; Reference: language-ref(4).md lines 688–710; 1371–1408. *)
+additive expression     = set expression, { ("+" | "-"), set expression } ;
+set expression          = multiplicative expression, { ("∪" | "∩"), multiplicative expression } ;
+multiplicative expression = prefix expression, { ("*" | "/" | "%"), prefix expression } ;
+prefix expression       = ("+" | "-" | "!"), prefix expression | power expression ;
+    (* [PARSE:A04] Phase: PARSE; Action: Unary signs are operators, not literal signs; unary ! vs postfix ! parsed by position.
+       Diagnostic: InvalidLiteral / InvalidSyntax; Reference: language-ref(4).md lines 100–106; 688–710. *)
+power expression        = postfix expression, [ "**", power expression ] ;
+(* [H016] PHASE: PARSE.
+   ACTION: Power binds more tightly than prefix unary and associates right; postfix ! binds tighter.
+   DIAGNOSTIC: InvalidSyntax.
+   PORTING: Pratt right binding power or ANTLR right-assoc handling; test -2**2 and 2**3**2.
+   SOURCE: language-ref(4).md lines 688-710.
+*)
+    (* [PARSE:A07] Phase: PARSE; Action: ** is right associative and binds more tightly than unary +/- per declared precedence.
+       Diagnostic: InvalidSyntax; Reference: language-ref(4).md lines 688–710. *)
+postfix expression      = primary expression, { call suffix | index suffix
+                        | member suffix | lifecycle suffix | "!" } ;
+(* [H017] PHASE: PARSE,RESOLVE.
+   ACTION: Highest precedence postfix call, index, member, lifecycle ::name(...), postfix !. Lifecycle is not ordinary member call.
+   DIAGNOSTIC: InvalidLifecycleDeclaration / UnresolvedSymbol.
+   PORTING: Parse suffixes into distinct AST nodes; semantic resolver determines receiver/category.
+   SOURCE: language-ref(4).md lines 688-710; 4922-5105.
+*)
+    (* [PARSE:A27] Phase: PARSE; Action: Call/member/index/lifecycle suffixes and postfix ! bind at highest level; distinguish :: from .
+       Diagnostic: InvalidLifecycleDeclaration / UnresolvedSymbol; Reference: language-ref(4).md lines 688–710; 4922–5105. *)
+call suffix             = "(", [ call arguments ], ")" ;
+call arguments          = call argument, { ",", call argument }, [ "," ] ;
+call argument           = "?" | identifier, "=", expression | expression
+                        | lambda expression ;
+(* [H013] PHASE: RESOLVE,VALIDATE.
+   ACTION: The ? token is a partial hole only on permitted @co.dap.enablepartialparams target; call target must be selected without inventing overload rules.
+   DIAGNOSTIC: OverloadNotAllowed / InvalidMetadataTarget.
+   PORTING: ANTLR lexer always emits question token. Validate target after resolving callee and annotation; implement partial-callable lowering in Go.
+   SOURCE: language-ref(4).md lines 2262-2311; 4751.
+*)
+    (* [SEM:A34] Phase: SEM; Action: ? is a partial-argument hole only when target is @co.dap.enablepartialparams-enabled; do not confuse with optional parameter declaration.
+       Diagnostic: InvalidMetadataTarget / OverloadNotAllowed; Reference: language-ref(4).md lines 2262–2311; 4746–4752. *)
+index suffix            = "[", [ expression, { ",", expression } ], "]" ;
+member suffix           = ".", identifier ;
+lifecycle suffix        = "::", ("new" | "init"), call suffix ;
+primary expression      = scalar literal | reference path | "this" | "$"
+                        | anonymous class expression | context chained result
+                        | parenthesized expression | construction expression
+                        | anonymous function | block expression | comprehension head
+                        | prefixed call ;
+parenthesized expression = "(", expression, ")" ;
+construction expression = reference path, "{", [ construction fields ], "}" ;
+(* [H018] PHASE: PARSE,RESOLVE.
+   ACTION: Type{...} constructor versus standalone block: distinguish by syntactic head; constructor named fields use colon; braced expression used as statement still needs semicolon.
+   DIAGNOSTIC: InvalidConstruction / ExpectedToken.
+   PORTING: ANTLR alternative syntax for named construction; use symbol resolution to ensure head is a type.
+   SOURCE: language-ref(4).md lines 114-138; 3511-3557.
+*)
+    (* [RESOLVE:A22] Phase: RESOLVE; Action: Braced Type{...} vs standalone block; resolve named constructed type and check fields.
+       Diagnostic: InvalidConstruction; Reference: language-ref(4).md lines 114–138; 3511–3557. *)
+construction fields     = construction field, { ",", construction field }, [ "," ] ;
+construction field      = identifier, ":", expression | expression ;
+    (* [PARSE:A10] Phase: PARSE; Action: Constructor named field binder is :; metadata and enum-state named arguments use =.
+       Diagnostic: InvalidConstruction / InvalidSyntax; Reference: language-ref(4).md lines 130–138; 2030–2042; 4756–4830. *)
+anonymous function      = parameter group, result signature, block ;
+    (* [SEM:A08] Phase: SEM; Action: Only in context consuming function object; no standalone top-level anonymous declarations or polymorphic binder.
+       Diagnostic: InvalidDeclarationForm / InvalidSyntax; Reference: language-ref(4).md lines 2146–2173; 3295. *)
+block expression        = block ;                     (* [SEM] permitted expression context *)
+lambda expression       = "|", identifier, { ",", identifier }, "|", "=>", expression ;
+(* [H019] PHASE: CONTEXT.
+   ACTION: Lambda is only a direct argument of permitted receiver-qualified collection operation, even when that call is nested elsewhere.
+   DIAGNOSTIC: InvalidSyntax / InvalidMetadataTarget.
+   PORTING: Allow parse structurally; inspect parent AST/receiver and method identity during validation.
+   SOURCE: language-ref(4).md lines 2775-2790.
+*)
+    (* [CTX:A25] Phase: CTX; Action: Only direct callback argument of permitted receiver-qualified collection calls; not general function literal.
+       Diagnostic: InvalidSyntax / InvalidMetadataTarget; Reference: language-ref(4).md lines 2775–2790. *)
+comprehension head      = "(", pattern, "<-", expression, ")", ".yield", call suffix ;
+    (* [SEM:A24] Phase: SEM; Action: <- is source-driven comprehension binder; source restricted to iterable, Some(T), Future(T).
+       Diagnostic: TypeMismatch; Reference: language-ref(4).md lines 2749–2771. *)
+prefixed call           = metadata application, postfix expression ;
+(* [H026] PHASE: CONTEXT.
+   ACTION: @co.dap.onEffect applies to immediately following call, including nested argument calls; effects metadata for callable definitions is separate.
+   DIAGNOSTIC: InvalidEffectPolicy / InvalidMetadataPlacement.
+   PORTING: Explicit PrefixedCall node instead of generic metadata attached to outer statement.
+   SOURCE: language-ref(4).md lines 3932-3957; 4136-4174.
+*)
+    (* [CTX:A37] Phase: CTX; Action: @co.dap.onEffect belongs to immediately following call AST, not outer call; @co.dap.with similarly call-local.
+       Diagnostic: InvalidEffectPolicy / InvalidMetadataPlacement; Reference: language-ref(4).md lines 2476–2495; 4136–4174. *)
+                         (* [SEM] e.g. @co.dap.onEffect before exactly one call *)
+pattern                 = "_" | scalar literal | identifier
+                        | constructor pattern | record pattern | tuple pattern
+                        | identifier, ":", expression ;
+    (* [CTX:A24] Phase: CTX; Action: Matcher kind controls acceptable patterns and guards; _ is wildcard here, not filename-derived name.
+       Diagnostic: InvalidSyntax / TypeMismatch; Reference: language-ref(4).md lines 2859–2887. *)
+constructor pattern     = reference path, "(", [ pattern, { ",", pattern } ], ")" ;
+record pattern          = reference path, "{", [ identifier, { ",", identifier } ], "}" ;
+tuple pattern           = "(", pattern, ",", pattern, { ",", pattern }, ")" ;
+
+(* Context and resolution are semantic, not productions: lexical scopes,
+   declaration-order visibility, import qualification, overload sets,
+   field promotion, constructor/state selection, generic markers, and
+   feature-set restrictions require postparse checks. *)
+
+(* [H028] PHASE: LEX,PREPARSE.
+   ACTION: Source is UTF-8; BOM only at position zero; // and non-nesting /* */ comments recognized before symbols; whitespace incl line breaks separates tokens but never inserts semicolons. Numeric signs are operators. Operator runs are checked against complete registered spellings.
+   DIAGNOSTIC: InvalidIdentifier / InvalidLiteral / UnknownOperator / ExpectedToken.
+   PORTING: Define lexer modes or custom scanner; in ANTLR, override token source or adapt project-aware Go scanner after operator preparse. Do not encode nested comments or ASI.
+   SOURCE: language-ref(4).md lines 70-138; 630-710.
+*)
+(* [H029] PHASE: BACKEND.
+   ACTION: After resolved AST evidence has been collected from source constructs (not merely symbol capability), validate required feature identifiers against selected backend feature_set and runtime-operation contract before HIR serialization.
+   DIAGNOSTIC: UnsupportedBackendFeature.
+   PORTING: Implement this outside the parser generator as Go frontend validation.
+   SOURCE: language-ref(4).md lines 181-273; 357-390.
+*)
+(* [H030] PHASE: VALIDATE.
+   ACTION: Emit registered diagnostic names with source spans and suppress cascading errors; where multiple candidates remain after normative rules, never choose by declaration order, parent position, or result type.
+   DIAGNOSTIC: AmbiguousSymbol / AmbiguousOverload / InheritedMemberConflict as applicable.
+   PORTING: Generator syntax errors map to ExpectedToken/UnexpectedToken/InvalidSyntax; typed compiler diagnostics are postparse.
+   SOURCE: language-ref(4).md lines 181-273; 951-976; 3146-3167.
 *)
 
 
-(* ====================================================================== *)
 
-(* 1. Source roots and externally selected file forms *)
-
-(* ====================================================================== *)
-
-compilation-unit = package-source-file
-                 | application-entry-file
-                 | component-surface-file ;
-
-source-filename = companion-unit-filename
-                | ordinary-unit-filename
-                | application-entry-filename
-                | component-surface-filename
-                | ordinary-source-filename ;
-
-companion-unit-filename = filename-identifier, ".comp.unit.fol" ;
-
-ordinary-unit-filename = filename-identifier, ".unit.fol" ;
-
-application-entry-filename = "appl.fol" ;
-
-component-surface-filename = "component.fol" ;
-
-ordinary-source-filename = filename-identifier, ".fol" ;
-
-filename-identifier = identifier-head, { "_", identifier-segment } ;
-
-package-source-file = package-primary-source-file
-                    | ordinary-unit-source-file
-                    | companion-unit-source-file ;
-
-package-primary-source-file = file-preamble, primary-declaration ;
-
-ordinary-unit-source-file = file-preamble, unit-declaration ;
-
-companion-unit-source-file = file-preamble, unit-declaration ;
-
-application-entry-file = file-preamble, { entry-item } ;
-
-component-surface-file = file-preamble, component-declaration ;
-
-file-preamble = { file-directive } ;
-
-(* The file preamble is the only syntactic position for language-owned
-   DIRECTIVE/PRAGMA metadata. It is parsed before the primary top-level
-   declaration (or before the first non-metadata entry item in src/appl.fol).
-   Directives are recorded on the source-file/top-level semantic context; they
-   do not introduce lexical names, scopes, or symbol-table entries. A directive
-   may affect the file's primary declaration when its semantic contract says so,
-   without becoming a declaration annotation or lexical member.
-
-   File directives and pragmas use the generic metadata application shape.
-   The zero-width category guard consults the predefined built-in metadata
-   registry. Unknown @co.* names fail during parsing; unknown fields of a known
-   form remain collectable/preservable. *)
-file-directive = import-directive
-               | alias-directive
-               | use-directive
-               | dynamic-runtime-directive
-               | dynamic-dispatch-directive
-               | other-file-metadata-directive ;
-
-other-file-metadata-directive =
-    annotation, file-directive-category-guard ;
-
-file-directive-category-guard =
-    ? zero-width parser condition: the just-parsed metadata name is registered
-      as a built-in DIRECTIVE or PRAGMA, is not one of the specifically guarded
-      directive forms above, and is permitted in this file context; custom
-      annotation/decorator applications are not standalone file directives ? ;
-
-entry-item = type-declaration
-           | let-function-pattern-clause
-           | entry-statement ;
-
-entry-statement = variable-declaration
-                | inferred-variable-declaration
-                | grouped-variable-declaration
-                | multiple-assignment-statement
-                | expression-statement
-                | empty-statement ;
-
-primary-declaration = struct-declaration
-                    | cstruct-declaration
-                    | enum-declaration
-                    | union-declaration
-                    | class-declaration
-                    | trait-declaration
-                    | mixin-declaration
-                    | interface-declaration
-                    | signature-declaration
-                    | module-declaration
-                    | typeclass-declaration
-                    | object-declaration
-                    | instance-declaration
-                    | matcher-instance-declaration
-                    | extension-declaration ;
-
-
-(* ====================================================================== *)
-
-(* 2. Directives, annotations, and metadata *)
-
-(* ====================================================================== *)
-
-annotations = { declaration-metadata } ;
-
-declaration-metadata = annotation, declaration-metadata-category-guard ;
-
-declaration-metadata-category-guard =
-    ? zero-width parser condition: for a built-in co.* metadata name, the
-      registry category is ANNOTATION or DECORATOR; DIRECTIVE and PRAGMA are
-      rejected in declaration/member/block annotation positions.
-      co.dap.onEffect is also rejected here because its only legal parser path
-      is on-effect-call-metadata before a call expression. co.dap.effects is
-      accepted here only when the annotated node is callable; that target check
-      is semantic. A non-co.* metadata name is accepted here as custom
-      annotation/decorator syntax and is resolved later through the ordinary
-      symbol table ? ;
-
-(* Generic application shape. Sharing this surface syntax does not grant
-   placement permission: the surrounding category guard decides whether the
-   parsed metadata application is legal in the current syntactic position.
-   The complete qualified name is classified
-   immediately after it is read:
-     - co.* -> must match builtin-metadata-name; otherwise parser error.
-     - non-co.* -> syntactically accepted only as a custom annotation/decorator
-       application and later resolved through the ordinary symbol table.
-   Field names are intentionally NOT closed by this registry. Every field of a
-   recognized form is parsed and preserved; frontend-known fields may receive
-   additional validation, while unknown/unhandled fields remain available to
-   later stages. *)
-annotation = "@", qualified-name,
-             [ "(", [ annotation-argument-list ], ")" ] ;
-
-builtin-metadata-name-check =
-    ? parser validation applied immediately after annotation qualified-name:
-      when the name begins with co.*, the complete name must match
-      builtin-metadata-name (or a registered reserved/future entry) and an
-      unregistered co.* name is a parse error; a non-co.* name is collected as
-      custom metadata and must later resolve through the symbol table to a
-      user-defined annotation or decorator ? ;
-
-builtin-metadata-name = builtin-pragma-name
-                      | builtin-directive-name
-                      | builtin-annotation-name
-                      | builtin-decorator-name ;
-
-builtin-pragma-name = "co.pdap.threadpool"
-                    | "co.pdap.schedularpool" ;
-
-builtin-directive-name = "co.ddap.import"
-                       | "co.ddap.dynamicruntime"
-                       | "co.ddap.use"
-                       | "co.ddap.alias"
-                       | "co.ddap.dynamicdispatch"
-                       | "co.ddap.overload" ;
-
-builtin-annotation-name = "co.dap.template"
-                        | "co.dap.macro"
-                        | "co.dap.operator"
-                        | "co.dap.annotation"
-                        | "co.dap.library"
-                        | "co.dap.module"
-                        | "co.dap.native"
-                        | "co.dap.class"
-                        | "co.dap.static"
-                        | "co.dap.instance"
-                        | "co.dap.object"
-                        | "co.dap.inline"
-                        | "co.dap.ctfe"
-                        | "co.dap.friend"
-                        | "co.dap.sealed"
-                        | "co.dap.extension"
-                        | "co.dap.override"
-                        | "co.dap.implement"
-                        | "co.dap.virtual"
-                        | "co.dap.abstract"
-                        | "co.dap.delegate"
-                        | "co.dap.dynamicscope"
-                        | "co.dap.lexicalscope"
-                        | "co.dap.staticscope"
-                        | "co.dap.mixedscope"
-                        | "co.dap.typeclass"
-                        | "co.dap.matcher"
-                        | "co.dap.constructor"
-                        | "co.dap.oops"
-                        | "co.dap.extends"
-                        | "co.dap.hokrlt"
-                        | "co.dap.indexer"
-                        | "co.dap.generic"
-                        | "co.dap.comptime"
-                        | "co.dap.typefromvalue"
-                        | "co.dap.local"
-                        | "co.dap.private"
-                        | "co.dap.public"
-                        | "co.dap.compose"
-                        | "co.dap.guard"
-                        | "co.dap.package"
-                        | "co.dap.protected"
-                        | "co.dap.internal"
-                        | "co.dap.export"
-                        | "co.dap.eager"
-                        | "co.dap.lazy"
-                        | "co.dap.packed"
-                        | "co.dap.declare"
-                        | "co.dap.implementation"
-                        | "co.dap.simd"
-                        | "co.dap.reflection"
-                        | "co.dap.mop"
-                        | "co.dap.nested"
-                        | "co.dap.inner"
-                        | "co.dap.final"
-                        | "co.dap.const"
-                        | "co.dap.decorator"
-                        | "co.dap.specialize"
-                        | "co.dap.symbol" ;
-
-builtin-decorator-name = "co.dap.before"
-                       | "co.dap.after"
-                       | "co.dap.around"
-                       | "co.dap.effects"
-                       | "co.dap.onEffect"
-                       | "co.dap.defer"
-                       | "co.dap.callable"
-                       | "co.dap.executionmodel" ;
-
-annotation-argument-list = annotation-argument,
-                           { ",", annotation-argument }, [ "," ] ;
-
-annotation-argument = [ annotation-key, annotation-binder ], annotation-value ;
-
-annotation-binder = declarative-attribute-binder ;
-
-declarative-attribute-binder = "=" ;
-
-annotation-key = annotation-key-segment,
-                 { "-", annotation-key-segment }
-               | qualified-name ;
-
-annotation-key-segment = identifier | "for" ;
-
-annotation-value = literal
-                 | qualified-name
-                 | annotation-declaration-reference
-                 | annotation-list
-                 | annotation-map
-                 | annotation-arrow-pair ;
-
-annotation-list = "[", [ annotation-value,
-                         { ",", annotation-value }, [ "," ] ], "]" ;
-
-annotation-map = "{", [ annotation-map-entry,
-                        { ",", annotation-map-entry }, [ "," ] ], "}" ;
-
-annotation-map-entry = annotation-map-key, annotation-binder,
-                       annotation-value ;
-
-annotation-map-key = annotation-key | qualified-name ;
-
-annotation-arrow-pair = string-literal, "=>", string-literal ;
-
-annotation-declaration-reference = qualified-name, "(",
-                                   [ annotation-reference-type,
-                                     { ",", annotation-reference-type } ], ")",
-                                   "->", "(",
-                                   [ annotation-reference-type,
-                                     { ",", annotation-reference-type } ], ")" ;
-
-annotation-reference-type = qualified-name ;
-
-(* These productions are contextual views over annotation. They deliberately do
-   not close the field list: recognized fields may be validated by the frontend
-   while additional fields of the same known form remain parsed/preserved. *)
-import-directive = annotation, import-directive-guard ;
-
-import-directive-guard =
-    ? zero-width parser condition: metadata name is exactly co.ddap.import;
-      known target fields are package, library, component and as; semantic
-      validation requires exactly one of package/library/component, but
-      additional unhandled fields remain preserved ? ;
-
-alias-directive = annotation, alias-directive-guard ;
-
-alias-directive-guard =
-    ? zero-width parser condition: metadata name is exactly co.ddap.alias ? ;
-
-use-directive = annotation, use-directive-guard ;
-
-use-directive-guard =
-    ? zero-width parser condition: metadata name is exactly co.ddap.use ? ;
-
-dynamic-runtime-directive = annotation, dynamic-runtime-directive-guard ;
-
-dynamic-runtime-directive-guard =
-    ? zero-width parser condition: metadata name is exactly
-      co.ddap.dynamicruntime ? ;
-
-dynamic-dispatch-directive = annotation, dynamic-dispatch-directive-guard ;
-
-dynamic-dispatch-directive-guard =
-    ? zero-width parser condition: metadata name is exactly
-      co.ddap.dynamicdispatch ? ;
-
-
-(* ====================================================================== *)
-
-(* 3. Names and references *)
-
-(* ====================================================================== *)
-
-filename-derived-name = "_" ;
-
-qualified-name = ( identifier | "co" ), { ".", identifier } ;
-
-
-declaration-reference = qualified-function-reference | qualified-name ;
-
-qualified-function-reference = qualified-name, "(", [ type-list ], ")",
-                               declaration-return-type-clause ;
-
-lifecycle-declaration-name = "@@new" | "@@init" ;
-
-lifecycle-invocation-name = "new" | "init" ;
-
-special-binding = result-binding | recursive-binding ;
-
-this-receiver-expression = "this", this-receiver-context-guard,
-                           ordinary-relationship-selector-exclusion-guard ;
-
-relationship-selector-expression =
-    "this", this-receiver-context-guard,
-    "->", relationship-arrow-guard, relationship-category,
-    "[", relationship-type-name, "]",
-    relationship-selector-guard,
-    compiler-owned-property-call-exclusion-guard ;
-
-relationship-category = "classes"
-                      | "mixins"
-                      | "traits"
-                      | "interfaces" ;
-
-relationship-arrow-guard =
-    ? zero-width contextual condition: "->" has relationship-selection meaning
-      only when its left operand is the hard-reserved this token and its right
-      token is a language-defined relationship name; value->member is invalid,
-      while this.member remains ordinary member access ? ;
-
-compiler-owned-this-selector-expression =
-    "this", "->", compiler-owned-this-selector-name,
-    compiler-owned-this-selector-guard,
-    compiler-owned-property-call-exclusion-guard ;
-
-compiler-owned-this-selector-name =
-      "object" | "class" | "module" | "kind" | "type" | "struct"
-    | "instance" | "callee" | "args" | "params" | "results" | "associatedtype"
-    | "owner" | "caller" | "fallthrough" | "yield" | "builtins" ;
-
-compiler-owned-this-selector-guard =
-    ? zero-width contextual and semantic condition: the selected compiler-owned
-      property or operation is available in the enclosing executable context;
-      these names are contextual after this-> rather than globally reserved;
-      this->args cannot implicitly capture an enclosing invocation's arguments
-      when the nearest enclosing callable is annotated @co.dap.defer; values
-      needed by that deferred callable must be passed explicitly at registration
-      and received through its declared parameters ? ;
-
-compiler-owned-property-call-exclusion-guard =
-    ? zero-width syntactic condition: a compiler-owned this-> attribute is a
-      property and cannot be followed immediately by call-suffix. Indexing that
-      belongs to a keyed relationship property is part of its primary form;
-      ordinary member-suffix, lifecycle-call-suffix where otherwise permitted,
-      and a later call of an ordinary member remain available ? ;
-
-relationship-type-name = qualified-name ;
-
-relationship-selector-guard =
-    ? zero-width contextual and semantic condition:
-      - the occurrence is inside the applicable class context;
-      - the selected category maps exactly to the ordered direct relationship
-        list with the same name in @co.dap.oops;
-      - only directly declared relationships are present; transitive
-        relationships are not appended;
-      - relationship-type-name is a compile-time declaration reference written
-        as a complete type name or through an applicable import alias;
-      - the written name resolves to one canonical declaration of the kind
-        required by the selected category and that declaration occurs in the
-        corresponding direct relationship list;
-      - a numeric, string, runtime expression, computed expression,
-        co.type value, unresolved name, ambiguous name, wrong-kind name,
-        absent direct relationship, or missing key is invalid;
-      - classes, mixins, traits, and interfaces are not standalone runtime
-        values or collections;
-      - only classes selects a class-parent lifecycle branch;
-      - mixins and traits may qualify a composed implementation branch;
-      - interfaces produces an interface type/view and ordinary interface
-        dispatch, not an implementation-branch selection;
-      - whenever a complete this->classes, this->mixins, this->traits, or
-        this->interfaces prefix occurs in an applicable class context, this
-        specialized production is selected before ordinary
-        qualified-name/member/index postfix parsing ? ;
-
-parent-selector-expression =
-    "this", this-receiver-context-guard,
-    ( "->", relationship-arrow-guard, ( "parent" | "super" )
-    | "->", relationship-arrow-guard, "parents", "[", relationship-type-name, "]" ),
-    direct-parent-selector-guard,
-    compiler-owned-property-call-exclusion-guard ;
-
-direct-parent-selector-guard =
-    ? zero-width contextual and semantic condition:
-      - the occurrence is inside the applicable class context;
-      - direct class parents are selected in their declared classes=[...]
-        order;
-      - singular this->parent and this->super select the first direct class parent;
-      - plural this->parents[Type] is identical to this->classes[Type];
-      - only plural this->parents is keyed, and it always requires a compile-time
-        relationship-type-name;
-      - the type name must resolve canonically to a direct class parent;
-      - this->parent[Type], this->super[Type], numeric keys, string keys, computed keys, runtime
-        co.type values, and unkeyed this->parents are invalid;
-      - this is a compile-time branch selector, not runtime indexing;
-      - repeated canonical ancestors use one virtual-base identity;
-      - whenever a complete this->parent, this->super, or this->parents prefix occurs in an
-        applicable class context, this
-        specialized production is selected before ordinary
-        qualified-name/member/index postfix parsing ? ;
-
-ordinary-relationship-selector-exclusion-guard =
-    ? zero-width parser lookahead condition: the immediately following tokens
-      are none of the complete contextual prefixes "->", "classes", "->", "mixins",
-      "->", "traits", "->", "interfaces", "->", "parent", "->", "super", or "->", "parents"
-      in a context where relationship-selector-expression or
-      parent-selector-expression applies ? ;
-
-this-receiver-context-guard =
-    ? zero-width contextual condition: this occurrence denotes a receiver in
-      one of the following contexts:
-      - an instance method of co.class, where it denotes the current
-        instance;
-      - a co.dap.class method of co.class, where it denotes the current
-        class/type;
-      - a developer lifecycle declaration admitted by the lifecycle
-        customization guard, where @@new supplies the class/type receiver and
-        @@init supplies the instance receiver;
-      - an instance or co.dap.class method of a target-bound co.extension,
-        where it denotes respectively an instance of fortype or the fortype
-        class/type; or
-      - a concrete/default method of co.trait or co.mixin, where it
-        denotes the current composed instance; or
-      - a function of co.object, where it denotes the current singleton
-        object.
-      A co.dap.static method and an ordinary free, module, signature, interface,
-      typeclass, instance, trait, mixin, or unit function do not acquire a
-      receiver through this production. The separately parsed this =>,
-      this ^=>, this ->>, and this ->| control forms do not require a receiver ? ;
-
-refinement-candidate = "_", refinement-candidate-guard ;
-
-refinement-candidate-guard =
-    ? zero-width contextual condition: this occurrence is inside the predicate
-      of the co.refinementType declaration currently being parsed ? ;
-
-recursive-binding = "$" ;
-
-result-binding = "$", digit, { digit } ;
-
-wildcard = "_" ;
-
-
-(* ====================================================================== *)
-
-(* 4. Type syntax *)
-
-(* ====================================================================== *)
-
-type-expression = union-type-expression ;
-
-polymorphic-type-expression = "forall", "(", type-parameter-list, ")", ".",
-                              type-expression,
-                              forall-context-guard ;
-
-forall-context-guard =
-    ? zero-width contextual condition: this occurrence is the value of a
-      co.type declaration; every other direct use of forall as a type
-      binder is invalid ? ;
-
-type-declaration-value = polymorphic-type-expression | type-expression ;
-
-(* co.dependentType(type-expression) is parsed by the ordinary type-application
-   grammar below but has a reserved semantic role when it is the outermost RHS
-   of a co.type declaration: it marks that family as value-indexed. Its head
-   parameters are still syntactically bare identifiers; semantic resolution
-   classifies each one as a type or value parameter from its RHS positions. *)
-
-type-parameter-list = identifier, { ",", identifier } ;
-
-union-type-expression = arrow-type-expression,
-                        { "|", arrow-type-expression } ;
-
-arrow-type-expression = type-postfix-expression,
-                        [ "->", arrow-type-tail ]
-                      | "(", [ function-type-parameter,
-                               { ",", function-type-parameter } ],
-                        ")", "->", arrow-type-tail ;
-
-arrow-type-tail = type-derivation
-                | parenthesized-type-list
-                | type-expression ;
-
-type-postfix-expression = type-atom, { type-argument-list } ;
-
-type-atom = qualified-name
-          | "(", type-expression, ")" ;
-
-type-argument-list = "(", [ type-or-value-argument,
-                            { ",", type-or-value-argument } ], ")" ;
-
-type-or-value-argument = type-expression | dependent-index | annotation-list ;
-
-dependent-index = integer-literal | qualified-name ;
-
-type-list = type-expression, { ",", type-expression } ;
-
-(* A parenthesized postfix on a type atom is the uniform type-application form.
-   Symbol resolution classifies its target as a built-in or annotation-declared
-   generic, a parameterized co.type family, a typeclass, or an abstract type
-   parameter. Arguments bind positionally in declaration order, and non-type
-   values use the same argument slots:
-
-       co.Map(co.string, co.int)
-       co.Array(2, co.int, [2,4])
-       LinkedList(co.int)
-
-   Named bindings are deliberately absent. Parentheses after a generic
-   declaration bind that declaration's parameters by position, while an arrow
-   tail may carry the derivation-attribute-list described by "Type Application
-   and Arrow Tails". *)
-parenthesized-type-list = "(", [ return-item-list ], ")" ;
-
-type-derivation = "(", derivation-specification, ")" ;
-
-derivation-specification = pointer-specification
-                         | array-specification
-                         | reference-specification
-                         | range-type-specification
-                         | slice-type-specification
-                         | thunk-type-specification
-                         | address-type-specification
-                         | derivation-attribute-list ;
-
-pointer-specification = pointer-stars,
-                        [ ",", derivation-attribute-list ] ;
-
-pointer-stars = ? one contiguous symbolic run consisting only of one or
-                  more "*" characters; its length is the pointer degree ? ;
-
-reference-specification = ( "&" | "&&" | "~" ),
-                          [ ",", derivation-attribute-list ] ;
-
-address-type-specification = "@", [ ",", derivation-attribute-list ] ;
-
-thunk-type-specification = "^", [ ",", derivation-attribute-list ] ;
-
-slice-type-specification = "[:]", [ ",", derivation-attribute-list ] ;
-
-range-type-specification = "..", [ ",", derivation-attribute-list ] ;
-
-array-specification = array-dimension-group, { array-dimension-group },
-                      [ ",", derivation-attribute-list ] ;
-
-array-dimension-group = "[", array-dimension-content, "]" ;
-
-array-dimension-content = [ array-dimension ], { ",", [ array-dimension ] } ;
-
-array-dimension = "..." | "." | dependent-index ;
-
-(* Attributes carried by a type derivation. Generic type applications instead
-   use the positional type-argument-list production. *)
-derivation-attribute-list = derivation-attribute,
-                            { ",", derivation-attribute } ;
-
-derivation-attribute = annotation-key, "=", annotation-value ;
-
-return-type-clause = "->", "(", [ return-item-list ], ")" ;
-
-return-item-list = return-item, { ",", return-item } ;
-
-return-item = type-expression ;
-
-type-use = qualified-name, { type-argument-list } ;
-
-type-use-argument = type-use
-                  | dependent-index
-                  | identifier, "=", ( type-use | dependent-index ) ;
-
-declaration-return-type-clause =
-    "->", "(", [ declaration-return-item,
-                  { ",", declaration-return-item } ], ")" ;
-
-declaration-return-item = type-use ;
-
-
-(* ====================================================================== *)
-
-(* 5. Common declaration components *)
-
-(* ====================================================================== *)
-
-generic-parameter-clause = "(", generic-parameter,
-                           { ",", generic-parameter }, ")" ;
-
-generic-parameter = identifier, [ generic-arity-clause ] ;
-
-generic-arity-clause = "(", generic-arity-slot,
-                       { ",", generic-arity-slot }, ")" ;
-
-generic-arity-slot = "_" | identifier ;
-
-kind-options = "->", "(", [ annotation-argument-list ], ")" ;
-
-field-declaration = annotations, identifier, type-use,
-                    [ "=", expression ], statement-end ;
-
-embedded-field-declaration = annotations, type-use, statement-end ;
-
-value-specification = annotations, identifier, type-use, statement-end ;
-
-variable-declaration = annotations, typed-variable-declarator,
-                       { ",", typed-variable-declarator }, statement-end ;
-
-typed-variable-declarator = identifier, type-use,
-                            [ "=", expression ] ;
-
-inferred-variable-declaration = annotations, inferred-variable-declarator,
-                                { ",", inferred-variable-declarator },
-                                statement-end ;
-
-inferred-variable-declarator = identifier, definition-operator, expression ;
-
-definition-operator = ( ":=" | "::=" | "?=" ),
-                      multi-symbol-infix-operator-boundary-guard ;
-
-
-(* ====================================================================== *)
-
-(* 6. Data and type declarations *)
-
-(* ====================================================================== *)
-
-struct-declaration = annotations, filename-derived-name,
-                     "co.struct", "=", struct-body ;
-
-surface-struct-declaration = annotations, identifier,
-                             "co.struct", "=", struct-body ;
-
-struct-body = "{", { struct-member }, body-close ;
-
-pure-field-declaration = annotations, identifier, type-use,
-                         statement-end ;
-
-struct-member = pure-field-declaration | embedded-field-declaration ;
-
-cstruct-declaration = annotations, filename-derived-name,
-                      "co.cstruct", "=", cstruct-body ;
-
-surface-cstruct-declaration = annotations, identifier,
-                              "co.cstruct", "=", cstruct-body ;
-
-cstruct-body = "{", { pure-field-declaration }, body-close ;
-
-enum-declaration = annotations, filename-derived-name,
-                   "co.enum", "=", enum-body ;
-
-enum-body = "{", [ enum-variant,
-                    { enum-separator, enum-variant }, [ enum-separator ] ],
-            body-close ;
-
-enum-separator = "," ;
-
-enum-variant = annotations, identifier,
-               [ "(", enum-state-parameter-list, ")" ],
-               [ "=", constant-expression ] ;
-
-enum-state-parameter-list = enum-state-parameter,
-                            { ",", enum-state-parameter } ;
-
-enum-state-parameter = identifier, type-expression ;
-
-union-declaration = annotations, filename-derived-name,
-                    "co.union", "=", union-body ;
-
-union-body = "{", { pure-field-declaration }, body-close ;
-
-data-declaration = annotations, identifier,
-                   [ generic-parameter-clause ], "co.data", "=",
-                   data-variant, { "|", data-variant }, statement-end ;
-
-data-variant = qualified-name,
-               [ "(", type-list, ")" ] ;
-
-type-declaration = ( polymorphic-type-declaration
-                   | simple-type-declaration
-                   | refinement-type-declaration
-                   | predicate-type-declaration ),
-                   type-declaration-context-guard ;
-
-type-declaration-context-guard =
-    ? zero-width condition: a named non-UDT type declaration occurs in
-      src/appl.fol, a non-operator component surface, a unit, class, interface,
-      module, mixin, signature, function, or nested executable block;
-      co.associatedType is governed separately and remains limited to
-      signatures and matching modules ? ;
-
-polymorphic-type-declaration = annotations, identifier,
-                               [ generic-parameter-clause ], "co.type",
-                               [ kind-options ],
-                               [ "=", type-declaration-value ],
-                               type-family-parameter-role-guard,
-                               statement-end ;
-
-type-family-parameter-role-guard =
-    ? zero-width semantic condition: for a co.type declaration with a
-      parameterized head, each head parameter is classified from its resolved
-      RHS uses. Use in a type position classifies a type parameter. Use in a
-      dependent index/value position under an outermost co.dependentType(...)
-      RHS classifies a value parameter whose domain is imposed by that
-      consuming construct. A parameter with incompatible roles, no resolvable
-      role, or an outermost co.dependentType(...) RHS with no value parameter
-      is InvalidGenericDeclaration. co.dependentType(...) is not a declaration
-      kind, variable type, or callable result kind ? ;
-
-simple-type-declaration = annotations, identifier, nonpolymorphic-type-declaration-kind,
-                          [ kind-options ], [ "=", type-expression ],
-                          statement-end ;
-
-nonpolymorphic-type-declaration-kind = "co.newtype"
-                      | "co.opaquetype"
-                      | "co.subtype"
-                      | "co.supertype"
-                      | "co.kind" ;
-
-refinement-type-declaration =
-    annotations, identifier, "co.refinementType", "=",
-    refinement-type-expression, statement-end ;
-
-refinement-type-expression =
-    "(", type-expression, ")", ".where", "(", expression, ")" ;
-
-predicate-type-declaration =
-    annotations, identifier, "co.predicateType", "=",
-    predicate-type-expression, statement-end ;
-
-predicate-type-expression =
-    "co.type", ".where", "(", predicate-type-binder, "=>",
-    expression, ")" ;
-
-predicate-type-binder = identifier ;
-
-(* ====================================================================== *)
-
-(* 7. Containers, contracts, instances, and component surfaces *)
-
-(* ====================================================================== *)
-
-unit-declaration = annotations, filename-derived-name,
-                   "co.unit", "=", unit-body ;
-
-unit-body = "{", { unit-member }, body-close ;
-
-unit-member = function-declaration
-            | data-declaration
-            | type-declaration
-            | function-object-declaration
-            | delegate-declaration
-            | extern-variable-declaration ;
-
-extern-variable-declaration =
-    "@co.dap.declare", "(", "type", "=", "extern", ")",
-    identifier, type-expression,
-    statement-end ;
-
-class-declaration = annotations, filename-derived-name,
-                    "co.class", [ kind-options ], "=", class-body,
-                    class-lifecycle-capability-guard ;
-
-class-lifecycle-capability-guard =
-    ? zero-width semantic condition:
-      - every co.class has compiler-owned inherited lifecycle implementations
-        for @@new and @@init as non-public/protected lifecycle machinery;
-      - lifecycle is an optional field of the enclosing class's co.dap.generic
-        metadata application, not a separate annotation;
-      - for a generic co.class, lifecycle=true grants source permission to
-        override or overload the existing compiler-owned @@new / @@init family;
-        lifecycle absent or lifecycle=false forbids developer lifecycle
-        customization but does not remove the inherited compiler lifecycle;
-      - if lifecycle is present on a generic struct, generic function, or generic
-        method, that field is accepted but is not considered for lifecycle
-        semantics;
-      - if any lifecycle-method-declaration occurs in the class body, the class
-        must carry valid co.dap.generic(types=[...], lifecycle=true) metadata;
-      - lifecycle=true does not itself expose ::new(...) or ::init(...);
-      - no filesystem/package/component placement condition is imposed by the
-        lifecycle facility itself ? ;
-
-class-body = "{", { class-member }, body-close ;
-
-class-member = class-instance-field-declaration
-             | function-declaration
-             | type-declaration
-             | lifecycle-method-declaration ;
-
-class-instance-field-declaration =
-    pure-field-declaration, class-instance-field-policy-guard ;
-
-class-instance-field-policy-guard =
-    ? zero-width semantic condition:
-      - the declaration is ordinary mutable per-instance storage;
-      - co.dap.const and co.dap.final are forbidden on the field;
-      - field-level Shared, locking, CopyOnWrite, static/class/global storage,
-        ownership, atomicity, and inline initialization are forbidden;
-      - an object-graph policy may later target the complete class instance,
-        never this selected field as an independent class-storage root ? ;
-
-trait-declaration = annotations, filename-derived-name,
-                    "co.trait", "=", trait-body ;
-
-trait-body = "{", { trait-member }, body-close ;
-
-trait-member = function-declaration, trait-member-guard ;
-
-trait-member-guard =
-    ? zero-width semantic condition:
-      - a trait carries no instance state, so fields and other value-bearing
-        members are not permitted;
-      - a function may be abstract/bodyless, may provide a default
-        implementation, or may be declared virtual when it has the
-        implementation required by the virtual-method rules ? ;
-
-mixin-declaration = annotations, filename-derived-name,
-                    "co.mixin", "=", mixin-body ;
-
-mixin-body = "{", { mixin-member }, body-close ;
-
-mixin-member = class-instance-field-declaration
-             | function-declaration
-             | type-declaration ;
-
-lifecycle-method-declaration = annotations, lifecycle-declaration-name,
-                               parameter-list, [ declaration-return-type-clause ],
-                               function-definition,
-                               lifecycle-declaration-context-guard ;
-
-lifecycle-declaration-context-guard =
-    ? zero-width semantic condition:
-      - the enclosing declaration is a co.class carrying valid
-        co.dap.generic metadata with an explicit types=[...] list and
-        lifecycle=true;
-      - the source declaration is an override of an existing compiler lifecycle
-        signature or an overload that adds another signature to the same
-        language-owned lifecycle name; it never creates a new lifecycle name;
-      - a non-generic class, a generic class with lifecycle absent/false, or any
-        non-class declaration cannot source-declare @@new or @@init;
-      - each admitted lifecycle implementation retains its ordinary declared
-        accessibility and other applicable method metadata;
-      - lifecycle=true on a generic struct, function, or method does not change
-        this class-only customization rule ? ;
-
-interface-declaration = annotations, filename-derived-name,
-                        "co.interface", "=", interface-body ;
-
-interface-body = "{", { function-specification | type-declaration }, body-close ;
-
-signature-declaration = annotations, filename-derived-name,
-                        "co.signature", "=", signature-body ;
-
-signature-body = "{", { signature-member }, body-close ;
-
-signature-member = value-specification
-                 | function-specification
-                 | signature-type-component
-                 | associated-type-requirement
-                 | type-declaration ;
-
-signature-type-component = annotations, identifier,
-                           "co.type",
-                           [ "=", type-expression ], statement-end ;
-
-(* `Name co.type;` is an ordinary abstract type component and does not
-   imply genericity. Every co.associatedType component must name a type
-   argument used by at least one bodyless co.type component of the same
-   signature. A matching module must fulfill that alias by instantiating a
-   generic container with the associated type; otherwise the associated-type
-   declaration is invalid. *)
-associated-type-requirement = annotations, identifier,
-                              "co.associatedType", statement-end ;
-
-module-declaration = annotations, filename-derived-name,
-                     "co.module", [ kind-options ], "=", module-body ;
-
-module-body = "{", { module-member }, body-close ;
-
-module-member = variable-declaration
-              | inferred-variable-declaration
-              | function-declaration
-              | type-declaration
-              | associated-type-binding ;
-
-associated-type-binding = annotations, identifier,
-                          "co.associatedType", "=", type-expression,
-                          statement-end ;
-
-(* Each module co.associatedType binding corresponds by name to a
-   requirement in the matched signature. The module must also contain the
-   corresponding required co.type alias, and that alias must instantiate
-   a generic container using the associated type. Missing, unrelated, or unused
-   bindings are compiler errors. Typeclass and instance higher-kinded forms are
-   unaffected. *)
-
-component-declaration = annotations, filename-derived-name,
-                        "co.component", "=", component-body,
-                        component-surface-context-guard ;
-
-component-body = "{", { component-member }, body-close ;
-
-component-surface-context-guard =
-    ? zero-width structural validation supplied by filesystem role:
-      src/component.fol is either a projected standalone library annotated with
-      co.dap.library (application when type is omitted; otherwise application,
-      native, or dynamicvmrt) or a packaged standalone component containing the
-      co.dap.export package selector, never both; components/application,
-      components/native, and components/dynamicvmrt expose only their permitted
-      projected boundary declarations and carry no co.dap.library annotation;
-      components/packaged uses the export selector; components/operators
-      contains operator declarations only; the operators component is permitted
-      only for an executable application or a projected application library ? ;
-
-component-member = import-directive
-                 | surface-struct-declaration
-                 | surface-cstruct-declaration
-                 | type-declaration
-                 | function-declaration
-                 | component-export-selector
-                 | operator-declaration ;
-
-component-export-selector = annotation, component-export-selector-guard ;
-
-component-export-selector-guard =
-    ? zero-width structural/context condition: metadata name is exactly
-      co.dap.export and this standalone component-body entry is used only for
-      packaged src/component.fol or components/packaged/component.fol; the
-      parser collects the complete field payload, while semantic validation
-      checks the packages selector and project/component context ? ;
-
-extension-declaration = annotations, filename-derived-name,
-                        "co.extension", extension-target-options, "=",
-                        extension-body ;
-
-extension-target-options =
-    "->", "(", "fortype", "=", type-expression, ")" ;
-
-extension-body = "{", { extension-member }, body-close ;
-
-extension-member = field-declaration | function-declaration ;
-
-
-object-declaration = annotations, filename-derived-name,
-                     "co.object", object-association-options,
-                     "=", object-body, object-association-guard ;
-
-object-association-options =
-    "->", "(", "for", "=", object-association-targets, ")" ;
-
-object-association-targets =
-      qualified-name
-    | "[", qualified-name, { ",", qualified-name }, [ "," ], "]" ;
-
-object-association-guard =
-    ? zero-width semantic condition:
-      - the scalar target resolves to exactly one annotation declaration or
-        exactly one co.class declaration;
-      - the list form is non-empty, contains only co.class declaration
-        references, contains no duplicate canonical target, and cannot mix
-        annotation and class declaration kinds;
-      - the object name follows the ordinary filename-derived primary-name
-        rule and is independent of every target name; no companion filename or
-        companion-owner relationship is created;
-      - the declaration denotes one singleton object whose association is
-        explicit, non-owning, non-structural, and non-transitive;
-      - association does not promote fields or methods, participate in class
-        inheritance/dynamic dispatch, add a managed-reference graph edge, or
-        propagate construction, copying, freezing, sharing, locking,
-        CopyOnWrite behavior, or destruction between either side ? ;
-
-object-body = "{", { field-declaration | function-declaration }, body-close ;
-
-instance-declaration = annotations, filename-derived-name,
-                       "co.instance", [ kind-options ], "=",
-                       instance-body ;
-
-instance-body = "{", { function-declaration | variable-declaration }, body-close ;
-
-typeclass-declaration = typeclass-annotations, filename-derived-name,
-                        "co.typeclass", "=", contract-body ;
-
-typeclass-annotations = { annotation }, typeclass-annotation, { annotation } ;
-
-typeclass-annotation = "@co.dap.typeclass", "(",
-                       typeclass-option, { ",", typeclass-option }, ")" ;
-
-typeclass-option = typeclass-kind-option
-                 | typeclass-shape-option
-                 | typeclass-aliases-option ;
-
-typeclass-kind-option = "kind", annotation-binder, identifier ;
-typeclass-shape-option = "shape", annotation-binder, typeclass-shape ;
-typeclass-aliases-option = "aliases", annotation-binder,
-                           "[", typeclass-alias,
-                           { ",", typeclass-alias }, "]" ;
-typeclass-alias = "{", "name", annotation-binder, identifier, ",",
-                  "type", annotation-binder, type-expression, "}" ;
-
-(* Exactly one typeclass-annotation is required. Kind and shape are required;
-   aliases is optional, option order is immaterial, and duplicate options are
-   invalid. Its shape is metadata-owned; no parameter clause may occur after
-   filename-derived-name. *)
-
-typeclass-shape = generic-parameter-clause ;
-
-matcher-instance-declaration = annotations, filename-derived-name,
-                               "co.matcher", matcher-options, "=",
-                               matcher-body ;
-
-matcher-options = "->", "(", "type", annotation-binder, type-expression, ")" ;
-
-matcher-body = "{", { field-declaration | function-declaration }, body-close ;
-
-contract-body = "{", { function-specification | value-specification }, body-close ;
-
-named-block-declaration = annotations, identifier,
-                          "co.block", "=", block, body-closure-guard ;
-
-
-(* ====================================================================== *)
-
-(* 8. Functions and callable declarations *)
-
-(* ====================================================================== *)
-
-delegate-declaration = annotations, identifier,
-                       "co.delegate", "=", function-type, statement-end ;
-
-function-object-declaration = annotations, identifier,
-                              "co.function", "=",
-                              function-object-binding ;
-
-function-object-binding = expression, statement-end ;
-
-function-declaration = annotations,
-                       [ receiver-clause, receiver-clause-context-guard ],
-                       function-name,
-                       function-parameter-lists,
-                       [ declaration-return-type-clause ], function-binding,
-                       function-shaped-declaration-classification-guard ;
-
-function-parameter-lists = parameter-list
-                         | nonempty-parameter-list, nonempty-parameter-list,
-                           { nonempty-parameter-list } ;
-
-function-shaped-declaration-classification-guard =
-    ? zero-width semantic classification:
-      when attached directly to this function-shaped declaration, the following
-      classifying metadata forms select specialized AST kinds:
-          co.dap.generic        -> GenericFunctionDecl
-          co.dap.decorator      -> DecoratorDecl
-          co.dap.extension      -> ExtensionMethodDecl
-          co.dap.macro          -> MacroDecl
-          co.dap.template       -> TemplateDecl
-          co.dap.native         -> NativeFunctionDecl
-          co.dap.executionmodel -> ExecutionModelFunctionDecl
-          co.dap.operator       -> OperatorOverloadDecl
-          co.dap.indexer        -> IndexerDecl
-      these classifying forms are mutually exclusive on one function-shaped
-      declaration except for the deliberate co.dap.operator + co.dap.extension
-      composition. In that combination the declaration remains an
-      OperatorOverloadDecl and co.dap.extension supplies the existing target/owner;
-      it does not create a second AST declaration kind. co.dap.operator and
-      co.dap.generic are incompatible on the same declaration, with or without
-      co.dap.extension: an operator declaration never introduces operator-level
-      generic parameters. A generic enclosing class, struct, or extension target
-      does not make the operator declaration generic; operator ownership is
-      associated with the canonical owner declaration identity. Every other
-      combination of two classifying forms is a compiler error. When none is
-      present the declaration is an ordinary FunctionDecl; non-classifying
-      metadata does not change its AST declaration kind. An
-      ExecutionModelFunctionDecl must have exactly one co.error-compatible
-      result and must not carry co.dap.effects ? ;
-
-function-name = identifier ;
-
-receiver-clause = "(", ( type-use
-                        | identifier, type-use ), ")" ;
-
-receiver-clause-context-guard =
-    ? zero-width condition: an explicit receiver occurs only on a function
-      declared directly in a validated <StructName>.comp.unit.fol companion;
-      ordinary units and nested class, module, signature, interface, function,
-      or executable-block contexts do not inherit receiver permission ? ;
-
-parameter-list = "(", [ parameter,
-                        { ",", parameter } ], ")" ;
-
-nonempty-parameter-list = "(", typed-parameter,
-                          { ",", typed-parameter }, ")" ;
-
-parameter = typed-parameter | untyped-template-parameter ;
-
-typed-parameter = [ "..." ], [ "~" ], identifier, [ "?" ],
-                  type-use, [ "=", expression ] ;
-
-untyped-template-parameter = [ "..." ], [ "~" ], identifier, [ "?" ],
-                             [ "=", expression ],
-                             template-parameter-context-guard ;
-
-template-parameter-context-guard =
-    ? zero-width condition: the enclosing function-shaped declaration carries
-      built-in @co.dap.template metadata; ordinary functions and every other
-      callable category require an explicit parameter type ? ;
-
-function-binding = function-definition
-                 | function-delegation
-                 | function-type-value-binding
-                 | function-alias-binding
-                 | statement-end ;
-
-function-definition = "=", block, body-closure-guard ;
-
-function-delegation = "=>>", expression,
-                      { "=>>", expression }, statement-end ;
-
-function-type-value-binding = "=", type-expression, statement-end ;
-
-function-alias-binding = "=", non-block-expression, statement-end ;
-
-function-specification = annotations, function-name,
-                         parameter-list, { parameter-list },
-                         [ declaration-return-type-clause ], statement-end ;
-
-function-type = "(", [ function-type-parameter,
-                       { ",", function-type-parameter } ], ")",
-                return-type-clause ;
-
-function-type-parameter = type-expression
-                        | identifier, type-expression ;
-
-anonymous-function-expression = parameter-list, declaration-return-type-clause, block,
-                                anonymous-function-binding-context-guard,
-                                anonymous-function-generic-context-guard ;
-
-anonymous-function-binding-context-guard =
-    ? zero-width condition: the anonymous-function expression is the root value
-      of a typed, inferred, let, field or co.function binding initializer;
-      an optional postfix invocation may immediately follow it, but the literal
-      cannot be a standalone statement, argument, return value or nested operand ? ;
-
-anonymous-function-generic-context-guard =
-    ? zero-width condition: the anonymous function declares no generic names;
-      any generic names in its signature belong to an enclosing
-      @co.dap.generic struct, class, function or method ? ;
-
-lambda-expression = "|", [ lambda-parameter,
-                            { ",", lambda-parameter } ], "|", "=>",
-                    ( expression | block ) ;
-
-lambda-parameter = identifier, [ type-use ] ;
-
-
-local-function-declaration = annotations, function-name, parameter-list,
-                             { parameter-list }, declaration-return-type-clause,
-                             function-definition,
-                             local-function-nongeneric-guard ;
-
-local-function-nongeneric-guard =
-    ? zero-width condition: an inner/local function must not carry
-      co.dap.generic and cannot introduce generic parameters; it may use types
-      already visible from an enclosing generic class or function ? ;
-
-
-(* ====================================================================== *)
-
-(* 9. Function-pattern clauses and patterns *)
-
-(* ====================================================================== *)
-
-let-function-pattern-clause = annotations, "let", identifier,
-                              pattern-parameter-list,
-                              [ where-clause ], "=", pattern-result ;
-
-pattern-parameter-list = "(", [ pattern,
-                                { ",", pattern } ], ")" ;
-
-where-clause = ".where", "(", expression, ")" ;
-
-pattern-result = block, body-closure-guard
-               | non-block-expression, statement-end ;
-
-pattern = wildcard
-        | literal-pattern
-        | binding-pattern
-        | constructor-pattern
-        | record-pattern
-        | tuple-pattern
-        | qualified-name ;
-
-literal-pattern = literal
-                | ( "+" | "-" ),
-                  ( integer-literal | floating-literal ) ;
-
-binding-pattern = identifier ;
-
-constructor-pattern = qualified-name, "(", constructor-pattern-item,
-                        { ",", constructor-pattern-item }, ")",
-                        enum-state-pattern-guard ;
-
-constructor-pattern-item = [ identifier, "=" ], pattern ;
-
-enum-state-pattern-guard =
-    ? zero-width semantic condition: when qualified-name resolves to a
-      parameterized co.enum state, every item has identifier "=", every
-      declared state parameter occurs exactly once, and no unknown or duplicate
-      label occurs; when it resolves to a zero-parameter enum state the bare
-      qualified-name form is required instead; co.variants and co.data
-      constructors retain their separately specified positional patterns ? ;
-
-record-pattern = qualified-name, "{", [ record-pattern-field,
-                                        { ",", record-pattern-field } ], "}" ;
-
-record-pattern-field = identifier, [ ":", pattern ] ;
-
-tuple-pattern = "(", pattern, ",", pattern,
-                { ",", pattern }, ")" ;
-
-match-case = ".case", "(", match-case-body, ")" ;
-
-match-case-body = pattern, [ ":", expression ], "=>",
-                  ( expression | block ) ;
-
-match-default = ".default", "(", ( expression | block ), ")" ;
-
-
-(* ====================================================================== *)
-
-(* 10. Statements, blocks, and termination *)
-
-(* ====================================================================== *)
-
-block = "{", { block-item }, [ block-tail-expression ], "}" ;
-
-block-item = statement ;
-
-block-tail-expression = expression ;
-
-statement = named-block-declaration
-          | type-declaration
-          | variable-declaration
-          | inferred-variable-declaration
-          | grouped-variable-declaration
-          | let-value-declaration
-          | local-function-declaration
-          | multiple-assignment-statement
-          | enclosing-callable-return-statement
-          | return-statement
-          | break-statement
-          | continue-statement
-          | lock-statement
-          | labeled-block
-          | labeled-loop-statement
-          | expression-statement
-          | block-statement
-          | empty-statement ;
-
-grouped-variable-declaration = "(", typed-variable-declarator,
-                               { ",", typed-variable-declarator }, ")",
-                               statement-end ;
-
-let-value-declaration = "let", identifier, [ type-expression ], "=",
-                        expression, statement-end ;
-
-multiple-assignment-statement = assignment-target, ",", assignment-target,
-                                { ",", assignment-target }, "=",
-                                expression-list, statement-end ;
-
-assignment-target = postfix-expression
-                  | tuple-assignment-target ;
-
-tuple-assignment-target = "(", assignment-target, ",", assignment-target,
-                          { ",", assignment-target }, ")" ;
-
-return-statement = "this", "=>", [ expression-list ], statement-end ;
-
-enclosing-callable-return-statement =
-    "this", "^=>", [ expression-list ], statement-end,
-    enclosing-callable-return-guard ;
-
-enclosing-callable-return-guard =
-    ? zero-width contextual and semantic condition:
-      - the occurrence is inside an anonymous block supplied as a call argument;
-      - no named function, method, anonymous function, function expression, or
-        lambda boundary occurs between the statement and that argument block;
-      - the statement terminates the anonymous block and its nearest lexically
-        enclosing callable, producing values for that callable;
-      - the values satisfy that callable's declared result positions;
-      - a direct callable-body occurrence, bare or named block occurrence,
-        function-expression occurrence, and every ^^=> or multi-level spelling
-        is invalid ? ;
-
-expression-statement = non-block-expression, statement-end ;
-
-break-statement =
-    "this", "->|", [ label-reference ], statement-end,
-    break-target-guard ;
-
-break-target-guard =
-    ? zero-width semantic condition:
-      - without label-reference, this ->| targets the ordinary nearest
-        breakable control region;
-      - with label-reference, the reference resolves only to an active enclosing
-        labeled-block or labeled-loop-statement;
-      - resolution is lexical and selects the innermost enclosing matching label;
-      - the target is exited structurally; no arbitrary goto/address jump exists ? ;
-
-continue-statement =
-    "this", "->>", [ label-reference ], statement-end,
-    continue-target-guard ;
-
-continue-target-guard =
-    ? zero-width semantic condition:
-      - without label-reference, this ->> targets the ordinary nearest loop;
-      - with label-reference, the reference must resolve to an active enclosing
-        labeled-loop-statement;
-      - a plain labeled-block is not a valid continue target;
-      - resolution is lexical and selects the innermost enclosing matching label ? ;
-
-labeled-block =
-    label-declaration, ":", block, body-closure-guard ;
-
-labeled-loop-statement =
-    label-declaration, ":", expression-statement,
-    labeled-loop-statement-guard ;
-
-labeled-loop-statement-guard =
-    ? zero-width semantic condition: the labeled expression-statement is a
-      current-profile loop form whose outer control operation is .loop(...);
-      labeling an arbitrary expression statement does not turn it into a loop ? ;
-
-label-declaration = label-identifier ;
-
-label-reference = label-identifier ;
-
-empty-statement = ";" ;
-
-expression-list = expression, { ",", expression } ;
-
-statement-end = ";" ;
-
-body-close = "}", body-closure-guard ;
-
-body-closure-guard =
-    ? zero-width condition: the next significant token is not ";", or there is no next token ? ;
-
-block-statement = block, body-closure-guard ;
-
-lock-statement = "lock", "(", expression, ")", block,
-                 body-closure-guard ;
-
-non-block-expression = expression, non-block-expression-guard ;
-
-non-block-expression-guard =
-    ? zero-width condition: the complete source span is not admissible as an
-      unparenthesized block production; when both block and another braced
-      expression are possible, the block reading has priority ? ;
-
-
-(* ====================================================================== *)
-
-(* 11. Expressions and built-in operator precedence *)
-
-(* ====================================================================== *)
-
-expression = assignment-expression
-           | extended-operator-expression ;
-
-assignment-expression = logical-or-expression,
-                        [ runtime-assignment-operator,
-                          assignment-expression ] ;
-
-runtime-assignment-operator = "="
-                            | compound-assignment-operator ;
-
-compound-assignment-operator = ( "+=" | "-=" | "*=" | "/=" | "%="
-                               | "**=" | "&=" | "^=" | "|=" ),
-                               multi-symbol-infix-operator-boundary-guard ;
-
-constant-expression = ( logical-or-expression
-                      | extended-operator-expression ),
-                      ? zero-width condition: no runtime-assignment-operator
-                        occurs anywhere in this constant-expression subtree ? ;
-
-logical-or-expression = logical-and-expression,
-                        { logical-or-operator, logical-and-expression } ;
-
-logical-or-operator = "||", multi-symbol-infix-operator-boundary-guard ;
-
-logical-and-expression = bitwise-or-expression,
-                         { logical-and-operator, bitwise-or-expression } ;
-
-logical-and-operator = "&&", multi-symbol-infix-operator-boundary-guard ;
-
-bitwise-or-expression = bitwise-xor-expression,
-                        { "|", bitwise-xor-expression } ;
-
-bitwise-xor-expression = bitwise-and-expression,
-                         { "^", bitwise-and-expression } ;
-
-bitwise-and-expression = equality-expression,
-                         { "&", equality-expression } ;
-
-equality-expression = relational-expression,
-                      [ equality-operator, relational-expression ] ;
-
-equality-operator = ( "==" | "!=" ),
-                    multi-symbol-infix-operator-boundary-guard ;
-
-relational-expression = range-expression,
-                        [ relational-operator, range-expression ] ;
-
-relational-operator = "<" | ">" | multi-symbol-relational-operator ;
-
-multi-symbol-relational-operator = ( "<=" | ">=" | "<:" | ":>" ),
-                                   multi-symbol-infix-operator-boundary-guard ;
-
-range-expression = additive-expression,
-                   [ range-operator, [ additive-expression ] ]
-                 | range-operator, additive-expression ;
-
-range-operator = ( ".." | "<.." | "..<" | "<..<" ),
-                 multi-symbol-range-operator-boundary-guard ;
-
-additive-expression = predeclared-glyph-expression,
-                      { additive-operator, predeclared-glyph-expression } ;
-
-additive-operator = "+" | "-" ;
-
-predeclared-glyph-expression = multiplicative-expression,
-                               { predeclared-operator-glyph,
-                                 multiplicative-expression } ;
-
-multiplicative-expression = unary-expression,
-                            { multiplicative-operator, unary-expression } ;
-
-multiplicative-operator = "*" | "/" | "%" ;
-
-unary-expression = { prefix-operator }, power-expression ;
-
-prefix-operator = "+" | "-" | "!" ;
-
-power-expression = ( effect-handled-call-expression | postfix-expression ),
-                   [ power-operator, unary-expression ] ;
-
-effect-handled-call-expression = on-effect-call-metadata,
-                                 postfix-expression,
-                                 effect-handled-call-context-guard ;
-
-on-effect-call-metadata = annotation, on-effect-call-metadata-guard ;
-
-on-effect-call-metadata-guard =
-    ? zero-width parser condition: the complete metadata name just parsed is
-      exactly co.dap.onEffect; co.dap.effects and every other metadata name are
-      invalid in this expression-prefix position ? ;
-
-effect-handled-call-context-guard =
-    ? zero-width semantic condition: the decorated postfix-expression's
-      outermost operation is an ordinary or lifecycle invocation. The metadata
-      belongs to that one call AST node, not to calls nested in its receiver or
-      argument expressions. Each effect key must resolve to a class satisfying
-      co.error and need not be present in the callee's open advertised
-      emits set. For an ordinary callee every record requires exactly one
-      resolution and may contain a non-empty handlers list. For a callee
-      classified as ExecutionModelFunctionDecl, or a canonical submission call
-      statically bound to such a target, every record requires a non-empty
-      handlers list, forbids an explicit resolution, and receives implicit
-      return_with_error. Retry captures the evaluated receiver and argument
-      values once and reinvokes only an ordinary decorated call node ? ;
-
-power-operator = "**", multi-symbol-infix-operator-boundary-guard ;
-
-postfix-expression = primary-expression,
-                     { postfix-suffix | postfix-operator } ;
-
-postfix-operator = "!" ;
-
-postfix-suffix = call-suffix
-               | index-suffix
-               | member-suffix
-               | lifecycle-call-suffix
-               | match-suffix ;
-
-call-suffix = "(", [ argument-list ], ")", enum-state-call-guard ;
-
-enum-state-call-guard =
-    ? zero-width semantic condition: when the call target resolves to a
-      parameterized co.enum state, every argument has identifier "=",
-      every declared state parameter occurs exactly once, and no unknown or
-      duplicate label occurs; a zero-parameter enum state is a bare value and
-      cannot take a call suffix; ordinary functions and co.variants or
-      co.data state functions retain their own argument rules ? ;
-
-argument-list = argument, { ",", argument } ;
-
-argument = ( [ identifier, "=" ], expression )
-         | block
-         | lambda-expression
-         | wildcard ;
-
-index-suffix = "[", [ expression-list ], "]" ;
-
-member-suffix = ".", ( member-identifier | "for" ) ;
-
-(* Lifecycle members are invoked through a dedicated call form rather than
-   ordinary member lookup. Every class has compiler-owned inherited @@new and
-   @@init lifecycle machinery, but those inherited implementations are not
-   automatically source-callable through `::`. A generic class with
-   co.dap.generic(..., lifecycle=true) may source-define lifecycle overrides or
-   overloads. Only matching developer-defined lifecycle candidates participate
-   in ordinary source `::` lookup, and each candidate retains its declared
-   accessibility. The lifecycle field is ignored for lifecycle semantics on
-   generic structs/functions/methods. The call parentheses are part of the
-   production so lifecycle members cannot be selected as first-class ordinary
-   member values.
-   Current invocation names map to declaration names as follows:
-       new  -> @@new
-       init -> @@init
-   Future language-defined lifecycle names extend both the declaration-name
-   and invocation-name sets; every lifecycle invocation still uses `::`.
-   Semantic validation checks receiver kind, developer customization,
-   accessibility, overload resolution, and construction state. *)
-lifecycle-call-suffix = lifecycle-invocation-marker, lifecycle-invocation-name,
-                        "(", [ argument-list ], ")",
-                        lifecycle-call-context-guard ;
-
-lifecycle-call-context-guard =
-    ? zero-width semantic condition checked after receiver/type resolution:
-      - lifecycle invocation performs lookup only in source-defined lifecycle
-        override/overload candidates admitted for the resolved class;
-      - such candidates can exist only on a generic co.class carrying valid
-        co.dap.generic(types=[...], lifecycle=true) metadata;
-      - the inherited compiler-provided lifecycle implementation is not an
-        automatically exposed ordinary-source `::` candidate;
-      - overload resolution selects a matching developer-defined lifecycle
-        signature and ordinary accessibility rules must permit the caller to
-        reach that candidate;
-      - no matching accessible candidate is a compile-time error;
-      - ordinary methods named new/init remain unrelated and continue to use
-        ordinary '.' member lookup ? ;
-
-(* value.to(TargetType) is therefore parsed by the existing member-suffix plus
-   call-suffix path; explicit conversion/cast syntax introduces no dedicated
-   cast production. Target-type validity is resolved semantically. *)
-
-member-identifier =
-    ? an identifier token other than "match"; "match" is routed through
-      match-suffix so matcher-chain syntax has one parser path ? ;
-
-(* No unprefixed composite literal exists. Lists, arrays, sets, maps, records,
-   and objects all use the explicit Type{...} construction production. Blocks occur
-   only in grammar positions that explicitly request a block; a bare block is not
-   a general primary expression. *)
-primary-expression = literal
-                   | special-binding
-                   | relationship-selector-expression
-                   | parent-selector-expression
-                   | compiler-owned-this-selector-expression
-                   | this-receiver-expression
-                   | refinement-candidate
-                   | qualified-name
-                   | grouped-expression
-                   | tuple-expression
-                   | composite-construction
-                   | anonymous-class-expression
-                   | anonymous-function-expression
-                   | let-expression
-                   | comprehension-expression ;
-
-grouped-expression = "(", expression, ")" ;
-
-tuple-expression = "(", expression, ",", expression,
-                   { ",", expression }, ")" ;
-
-composite-construction = type-postfix-expression, "{",
-                         [ construction-element,
-                           { ",", construction-element }, [ "," ] ], "}",
-                         composite-construction-guard ;
-
-construction-element = expression, [ ":", expression ] ;
-
-composite-construction-guard =
-    ? zero-width semantic condition: the prefix resolves to a constructible
-      concrete type; list, array and set values admit element expressions, maps
-      admit key:value entries, and object/record values admit identifier:value
-      field initializers; "=" is forbidden as an entry binder because it belongs
-      to metadata records, not typed JSON-like runtime representations; a generic
-      collection declaration itself must first be specialized and named by a
-      co.type alias ? ;
-
-(* A built-in generic collection application must first be named by a concrete
-   co.type alias. Every constructed value then uses Type{...}:
-
-       StringList co.type = co.List(co.string)
-       StringIntMap co.type = co.Map(co.string, co.int)
-       IntSet co.type = co.Set(co.int)
-       StringList{"A","B","C"}
-       StringIntMap{"A": 1}
-       IntSet{1,2,3}
-
-   Type[...] remains indexing and Type(...) remains invocation. An unspecialized
-   generic collection symbol is not a value constructor. *)
-
-(* The reference's Builtin Collections registry. These names identify generic
-   declarations and cannot directly stand in a value-construction prefix. Their
-   specialized co.type aliases carry the applicable body form. *)
-builtin-collection-type-name = "co.List"
-                             | "co.Set"
-                             | "co.Map"
-                             | "co.Tree"
-                             | "co.Trie"
-                             | "co.Array"
-                             | "co.Tuple" ;
-
-anonymous-class-expression = "co.class", "{",
-                             { class-member }, "}" ;
-
-let-expression = "let", "(", "{", let-binding,
-                 { ",", let-binding }, "}", ")",
-                 ".in", "(", "{", expression, "}", ")" ;
-
-let-binding = ( identifier | special-binding ), "=", expression ;
-
-comprehension-expression = "for", "(", comprehension-binding, ")",
-                           ".yield", "(", expression-list, ")" ;
-
-comprehension-binding = pattern, "<-", expression ;
-
-match-suffix = ".match", "(", [ expression ], ")",
-               match-case, { match-case }, [ match-default ] ;
-
-multi-symbol-infix-operator-boundary-guard =
-    ? zero-width condition: a multi-symbol infix operator has an explicit
-      boundary on both operand-facing sides; a boundary is whitespace, a
-      comment, or an applicable delimiter, checked before separators are
-      discarded ? ;
-
-multi-symbol-range-operator-boundary-guard =
-    ? zero-width condition: a multi-symbol range operator has an explicit
-      boundary on every side for which an operand is present ? ;
-
-extended-operator-expression =
-    ? expression containing a registered project-local custom operator,
-      parsed by precedence climbing from its declared alpha-supported fixity,
-      precedence, associativity, and arity; ∪ and ∩ are not handled by this
-      extension path because they are language-owned operators in the ordinary
-      precedence grammar; explicitly reserved future fixities remain
-      unsupported; every registered multi-symbol operator satisfies the
-      operand-facing boundary rule for its fixity ? ;
-
-
-(* ====================================================================== *)
-
-(* 12. Informative control-chain shapes (not parser entry paths) *)
-
-(* ====================================================================== *)
-
-(* Control vocabulary in the current alpha profile:
-     - .then(X) conditionally evaluates X once; X may be a block or value.
-     - .then(...) may participate in .otherwise(condition) selection chains.
-     - .loop(X) is a single-condition repetition form and cannot participate in
-       .otherwise(condition) chains or take a .default(X) fallback.
-     - .otherwise(condition) always introduces another selection condition; there
-       is no conditionless .otherwise form.
-     - .default(X) is the optional terminal fallback of a selection chain; it is
-       not part of loop syntax.
-     - .each(...) is itself element iteration and cannot be followed by .loop.
-       The explicit-binding form is .each(index-or-key, value, action), where
-       action may be any expression (including a block or anonymous function) or
-       a lambda-expression. The single-argument form accepts a callable callback;
-       semantic analysis requires it to match the receiver's iteration tuple.
-   These informative productions document recognizable shapes; ordinary parsing
-   still proceeds through the general postfix/member/call grammar above. *)
-
-informative-condition-chain =
-    "(", expression, ")", ".then", "(", block, ")",
-    { ".otherwise", "(", expression, ")", ".then", "(", block, ")" },
-    [ ".default", "(", block, ")" ] ;
-
-informative-loop-chain =
-    "(", expression, ")", ".loop", "(", block, ")" ;
-
-informative-labeled-loop =
-    label-declaration, ":", "(", expression, ")", ".loop", "(", block, ")" ;
-
-informative-ternary-chain =
-    "(", expression, ")", ".then", "(", expression, ")",
-    { ".otherwise", "(", expression, ")", ".then", "(", expression, ")" },
-    ".default", "(", expression, ")" ;
-
-informative-each-chain =
-    postfix-expression, ".each", "(",
-    ( ( identifier | "_" ), ",", identifier, ",",
-      ( expression | lambda-expression )
-    | ( expression | lambda-expression ) ), ")" ;
-
-informative-contains-chain =
-    postfix-expression, ".contains", "(", expression, ")",
-    ".then", "(", block, ")",
-    [ ".default", "(", block, ")" ] ;
-
-informative-pipeline-chain =
-    postfix-expression,
-    { ( ".filter" | ".map" | ".reduce" | ".forEach"
-      | ".sortBy" | ".groupBy" | ".fold" ),
-      "(", argument-list, ")" } ;
-
-
-(* ====================================================================== *)
-
-(* 13. Literals and lexical grammar *)
-
-(* ====================================================================== *)
-
-literal = builtin-literal ;
-
-builtin-literal = integer-literal
-                | floating-literal
-                | string-literal
-                | character-literal
-                | boolean-literal
-                | none-literal ;
-
-integer-literal = ( binary-integer-literal
-                  | octal-integer-literal
-                  | decimal-integer-literal
-                  | hexadecimal-integer-literal ),
-                  [ integer-suffix ] ;
-
-binary-integer-literal = ( "0b" | "0B" ), binary-digit-sequence ;
-
-octal-integer-literal = "0", [ octal-digit-sequence ] ;
-
-decimal-integer-literal = nonzero-digit, { decimal-digit } ;
-
-hexadecimal-integer-literal = hexadecimal-prefix,
-                              hexadecimal-digit-sequence ;
-
-hexadecimal-prefix = "0x" | "0X" ;
-
-binary-digit-sequence = binary-digit, { binary-digit } ;
-
-octal-digit-sequence = octal-digit, { octal-digit } ;
-
-decimal-digit-sequence = decimal-digit, { decimal-digit } ;
-
-hexadecimal-digit-sequence = hexadecimal-digit, { hexadecimal-digit } ;
-
-integer-suffix = unsigned-suffix,
-                 [ long-suffix | long-long-suffix | size-suffix ]
-               | long-suffix, [ unsigned-suffix ]
-               | long-long-suffix, [ unsigned-suffix ]
-               | size-suffix, [ unsigned-suffix ] ;
-
-unsigned-suffix = "u" | "U" ;
-
-long-suffix = "l" | "L" ;
-
-long-long-suffix = "ll" | "LL" ;
-
-size-suffix = "z" | "Z" ;
-
-floating-literal = decimal-floating-literal
-                 | hexadecimal-floating-literal ;
-
-decimal-floating-literal = fractional-constant,
-                           [ exponent-part ],
-                           [ floating-point-suffix ]
-                         | decimal-digit-sequence,
-                           exponent-part,
-                           [ floating-point-suffix ] ;
-
-fractional-constant = decimal-digit-sequence, ".",
-                      decimal-digit-sequence ;
-
-hexadecimal-floating-literal = hexadecimal-prefix,
-                               ( hexadecimal-fractional-constant
-                               | hexadecimal-digit-sequence ),
-                               binary-exponent-part,
-                               [ floating-point-suffix ] ;
-
-hexadecimal-fractional-constant = hexadecimal-digit-sequence, ".",
-                                  hexadecimal-digit-sequence ;
-
-exponent-part = ( "e" | "E" ), [ sign ], decimal-digit-sequence ;
-
-binary-exponent-part = ( "p" | "P" ), [ sign ], decimal-digit-sequence ;
-
-sign = "+" | "-" ;
-
-floating-point-suffix = "f" | "F" | "l" | "L"
-                      | "f16" | "F16"
-                      | "f32" | "F32"
-                      | "f64" | "F64"
-                      | "f128" | "F128"
-                      | "bf16" | "BF16" ;
-
-character-literal = single-quote, alpha-basic-c-character, single-quote ;
-
-alpha-basic-c-character =
-    ? any translation character except apostrophe, backslash,
-      carriage return, or line feed ? ;
-
-string-literal = double-quote, { alpha-basic-s-character }, double-quote ;
-
-alpha-basic-s-character =
-    ? any translation character except double quote, backslash,
-      carriage return, or line feed ? ;
-
-double-quote = ? Unicode scalar value U+0022 ? ;
-
-single-quote = ? Unicode scalar value U+0027 ? ;
-
-backslash = ? Unicode scalar value U+005C ? ;
-
-boolean-literal = "co.const.true" | "co.const.false" ;
-
-none-literal = "co.const.none" ;
-
-byte-order-mark =
-    ? U+FEFF, permitted only as the first code point of a source file ? ;
-
-(* Structured control labels use a dedicated apostrophe-prefixed lexical form.
-   The same token shape is used in declarations and references:
-       'outer:     declaration prefix
-       'outer      reference
-   A character literal remains distinct because it has a closing apostrophe,
-   e.g. 'c'. Labels are not ordinary identifiers and are not operators. *)
-label-identifier =
-    single-quote, identifier, label-identifier-guard ;
-
-label-identifier-guard =
-    ? a zero-width assertion that the next character is not single-quote;
-      this prevents a complete character literal such as 'c' from being
-      tokenized as a label identifier plus a trailing apostrophe ? ;
-
-identifier = identifier-head, { "_", identifier-segment },
-             identifier-trailing-guard ;
-
-identifier-trailing-guard =
-    ? a zero-width assertion that the next character is not "_" ? ;
-
-identifier-head = ascii-letter, { ascii-alphanumeric } ;
-
-identifier-segment = ascii-alphanumeric, { ascii-alphanumeric } ;
-
-ascii-alphanumeric = ascii-letter | decimal-digit ;
-
-ascii-letter = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H"
-             | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P"
-             | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X"
-             | "Y" | "Z"
-             | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h"
-             | "i" | "j" | "k" | "l" | "m" | "n" | "o" | "p"
-             | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x"
-             | "y" | "z" ;
-
-binary-digit = "0" | "1" ;
-
-octal-digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" ;
-
-hexadecimal-digit = decimal-digit
-                  | "a" | "b" | "c" | "d" | "e" | "f"
-                  | "A" | "B" | "C" | "D" | "E" | "F" ;
-
-digit = decimal-digit ;
-
-decimal-digit = "0" | nonzero-digit ;
-
-nonzero-digit = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
-
-hard-reserved-word = "co" | "let" | "this" | "for" | "fΦλ" ;
-
-contextual-keyword = "forall" ;
-
-(* `::`, `->|`, and `^=>` are active structural markers consumed respectively
-   by lifecycle-call-suffix, break-statement, and
-   enclosing-callable-return-statement. They are not ordinary infix operators
-   and are therefore intentionally absent from reserved-operator. *)
-lifecycle-invocation-marker = "::" ;
-
-reserved-operator = "->>" | "<->" | "`" | backslash | "#" ;
-
-predeclared-operator-glyph = "∪" | "∩" ;
-
-reserved-future-operator =
-    ? a complete documented reserved/future symbolic spelling that is not a
-      current built-in operator and not a predeclared-operator-glyph; the lexer
-      recognizes the complete spelling and the parser reports unsupported ? ;
-
-token = label-identifier
-      | identifier
-      | keyword-token
-      | literal
-      | delimiter-token
-      | predeclared-operator-glyph
-      | reserved-operator
-      | symbolic-token
-      | reserved-future-operator ;
-
-keyword-token = hard-reserved-word ;
-
-delimiter-token = "(" | ")" | "{" | "}" | "[" | "]"
-                | "," | ";" | double-quote | single-quote ;
-
-symbolic-token = ? the complete maximal contiguous run of one or more symbol
-                   characters after comments, literals, and closed composite
-                   spellings are recognized; the run is preserved whole for
-                   contextual classification and is never split as a
-                   fallback ? ;
-
-token-separator = white-space ;
-
-line-comment = "//", { ? any Unicode scalar value except CR or LF ? } ;
-
-block-comment = "/*", { block-comment-character }, "*/" ;
-
-block-comment-character = ? any Unicode scalar value that does not begin the
-                            two-character sequence */ ? ;
-
-line-break = "\r\n" | "\n" | "\r" ;
-
-horizontal-white-space = " " | "\t" | "\f" ;
-
-white-space = horizontal-white-space | line-break | line-comment | block-comment ;
-
-
-(* ====================================================================== *)
-
-(* 14. Operator declarations inside components/operators/component.fol *)
-
-(* ====================================================================== *)
-
-(* The operator component uses the same component-surface-file parser root as
-   every other component.fol. Filesystem context restricts co.operator to
-   components/operators/component.fol and forbids all non-operator members
-   there. The scanner still recognizes each declaration head as one maximal
-   symbolic run while this component builds the owning ProjectOperatorTable. *)
-
-operator-declaration = operator-symbol, "co.operator", "=",
-                       operator-body, statement-end,
-                       operator-declaration-context-guard ;
-
-operator-declaration-context-guard =
-    ? zero-width structural condition: declaration occurs only inside the
-      _ co.component body of components/operators/component.fol; that
-      component body contains only operator declarations and its project kind
-      is either executable application or projected application library ? ;
-
-operator-body = "{", operator-property,
-                { ",", operator-property }, "}" ;
-
-operator-property = "fixity", declarative-attribute-binder, operator-fixity
-                  | "precedence", declarative-attribute-binder,
-                    ( "0" | decimal-integer-literal )
-                  | "associativity", declarative-attribute-binder,
-                    operator-associativity
-                  | "arity", declarative-attribute-binder, operator-arity
-                  | "commutative", declarative-attribute-binder,
-                    boolean-literal
-                  | "idempotent", declarative-attribute-binder,
-                    boolean-literal
-                  | "identity", declarative-attribute-binder,
-                    operator-identity-value
-                  | "foldable", declarative-attribute-binder, boolean-literal
-                  | "vectorizable", declarative-attribute-binder,
-                    boolean-literal
-                  | "distributes_over", declarative-attribute-binder,
-                    operator-symbol-list
-                  | "desugar", declarative-attribute-binder, string-literal ;
-
-operator-fixity = "co.operator.fixity.infix"
-                | "co.operator.fixity.prefix"
-                | "co.operator.fixity.postfix"
-                | reserved-future-operator-fixity ;
-
-reserved-future-operator-fixity =
-      "co.operator.fixity.circumfix"
-    | "co.operator.fixity.postcircumfix"
-    | "co.operator.fixity.precircumfix"
-    | "co.operator.fixity.mixfix"
-    | "co.operator.fixity.ternary"
-    | "co.operator.fixity.distfix" ;
-
-operator-associativity = "co.operator.associativity.left"
-                       | "co.operator.associativity.right"
-                       | "co.operator.associativity.none" ;
-
-operator-arity = "co.operator.arity.unary"
-               | "co.operator.arity.binary"
-               | "co.operator.arity.ternary"
-               | decimal-integer-literal ;
-
-operator-identity-value = literal ;
-
-operator-symbol-list = "[", [ operator-symbol-reference,
-                       { ",", operator-symbol-reference } ], "]" ;
-
-operator-symbol-reference = character-literal | string-literal ;
-
-operator-symbol = ? a maximal run of one or more symbol characters, where a
-                    symbol character is any character that is not an ASCII
-                    letter, digit, underscore, whitespace, or one of the
-                    delimiters ( ) { } [ ] , ; " ' ; the run must not be a
-                    language-owned or hard-reserved symbol and must not contain
-                    // or /* ? ;
+(* ========================================================================
+   DECLARATION SUBGRAMMARS: STRUCTURAL SURFACES
+   ========================================================================
+   Unlike the earlier permissive kind body, these distinguish syntactic body
+   families. Every item still requires semantic owner/visibility checks.
+   The reference may prescribe additional specialized members not enumerated
+   here; those remain explicitly tracked in COVERAGE.md rather than accepted
+   by an invented generic fallback.
+*)
+
+aggregate declaration = struct declaration | cstruct declaration ;
+struct declaration = name, "co.struct", "=", struct body ;
+cstruct declaration = name, "co.cstruct", "=", cstruct body ;
+struct body = "{", { struct member }, "}" ;
+struct member = [ metadata modifiers ], (struct field | struct embedding) ;
+struct field = identifier, type expression, ";" ;
+struct embedding = type reference, ";" ;
+cstruct body = "{", { cstruct field }, "}" ;
+cstruct field = identifier, type expression, ";" ;
+(* [DECL-STRUCT] For an `Identifier Type;` member, the parsed identity of
+   Identifier is field, while a lone `Type;` is embedding. Resolve the
+   canonical referred type in semantic analysis; never decide by case.
+   Struct fields are data only; class-style policies and instance methods are
+   forbidden; companion units own associated behavior. 1433-1549.
+   Cstruct only in native capability; ABI-only field representation. 1433-1452.
+   Overlapping promoted members are errors, never silent shadowing.
+   Diagnostics InvalidDeclarationForm/CapabilityViolation/
+   InheritedMemberConflict (member conflict as specified by registry). *)
+
+contract declaration = interface declaration | signature declaration
+    | typeclass declaration | trait declaration | mixin declaration ;
+interface declaration = name, "co.interface", "=", interface body ;
+interface body = "{", { interface member }, "}" ;
+interface member = [ metadata modifiers ], callable requirement ;
+callable requirement = function head, ";" ;
+signature declaration = name, "co.signature", "=", signature body ;
+signature body = "{", { signature member }, "}" ;
+signature member = [ metadata modifiers ],
+    (callable requirement | associated type declaration | signature type requirement) ;
+signature type requirement = identifier, "co.type", ";" ;
+associated type declaration = identifier, "co.associatedType",
+    [ "=", type expression ], ";" ;
+typeclass declaration = name, "co.typeclass", "=", typeclass body ;
+typeclass body = "{", { typeclass member }, "}" ;
+typeclass member = [ metadata modifiers ], callable requirement ;
+trait declaration = name, "co.trait", "=", trait body ;
+trait body = "{", { trait member }, "}" ;
+trait member = [ metadata modifiers ], (callable requirement | function declaration) ;
+mixin declaration = name, "co.mixin", "=", mixin body ;
+mixin body = "{", { mixin member }, "}" ;
+mixin member = [ metadata modifiers ],
+    (variable statement | callable requirement | function declaration) ;
+(* [DECL-CONTRACT] `co.interface` is behavior-only and never contains a
+   concrete method body or instance state. A trait may provide implemented
+   defaults but no instance state. A mixin can provide state and behavior.
+   Required abstract/virtual classifiers are validated via metadata.
+   Module/signature-associated types are contract members; they are not generic
+   class type aliases. 1553-1675, 1706-1738, 1742-1830.
+   Diagnostics MissingImplementation/InvalidDeclarationForm/
+   SignatureConformanceFailure/InvalidAssociatedTypeBinding. *)
+
+behavior declaration = class declaration | extension declaration ;
+class declaration = name, "co.class", "=", class body ;
+class body = "{", { class member }, "}" ;
+class member = [ metadata modifiers ],
+    (class field | function declaration | callable requirement
+    | lifecycle declaration | class owned alias | forward declaration) ;
+class field = identifier, type expression, [ "=", expression ], ";" ;
+class owned alias = identifier, "co.type", "=", type expression, ";" ;
+extension declaration = name, "co.extension", kind arguments,
+    "=", extension body ;
+extension body = "{", { extension member }, "}" ;
+extension member = [ metadata modifiers ], function declaration ;
+(* [DECL-CLASS] Class has at most two concrete parents and unlimited
+   interface/mixin/trait relationships as allowed by @co.dap.oops.
+   Parent order must NOT break ambiguous inherited-member ties.
+   `class owned alias` only inside eligible generic classes; co.generic(T)
+   is only entire RHS of such a directly owned alias. 1563-1619, 3421-3475.
+   Extension must have mandatory fortype target and implemented behavior only;
+   no new nominal subclass. 1677-1705.
+   Diagnostics InvalidRelationship/InheritedMemberConflict/
+   InvalidGenericDeclaration/InvalidDeclarationForm. *)
+
+singleton declaration = module declaration | object declaration ;
+module declaration = name, "co.module", [ kind arguments ], "=", module body ;
+module body = "{", { module member }, "}" ;
+module member = [ metadata modifiers ],
+    (function declaration | callable requirement | associated type declaration
+    | type declaration | variable statement | forward declaration) ;
+object declaration = name, "co.object", [ kind arguments ], "=", object body ;
+object body = "{", { object member }, "}" ;
+object member = [ metadata modifiers ],
+    (variable statement | function declaration | type declaration) ;
+(* [DECL-SINGLETON] `co.module` is one singleton implementation of applicable
+   structural signature. `co.object` owns associated shared/global/locked
+   state, rather than class fields. Validate `matches=` and `for=` arguments
+   against resolved owner contracts. 1706-1738, 1902-1948.
+   Diagnostics SignatureConformanceFailure/InvalidMemberPolicy/
+   InvalidDeclarationForm. *)
+
+source unit declaration = unit declaration | named block declaration ;
+unit declaration = name, "co.unit", "=", unit body ;
+unit body = "{", { unit member }, "}" ;
+unit member = [ metadata modifiers ],
+    (function declaration | type declaration | variable statement
+    | forward declaration | named block declaration) ;
+(* [DECL-UNIT] Ordinary unit members merge into package namespace, not a
+   source-visible unit context. Companion units are eligible only for matching
+   struct filename `<StructName>.comp.unit.fol` in the same package.
+   Package-wide collisions are not silently shadowed. 2891-2902.
+   Diagnostics InvalidProjectLayout/DuplicateDeclaration/
+   InvalidSourcePlacement. *)
+
+enum declaration = name, "co.enum", "=", enum body ;
+enum body = "{", [ enum state declaration,
+    { ",", enum state declaration }, [ "," ] ], "}" ;
+enum state declaration = identifier,
+    [ "(", enum state parameter, { ",", enum state parameter }, ")" ] ;
+enum state parameter = identifier, type expression ;
+(* [DECL-ENUM] Enum bodies contain STATES ONLY. Parameterized states require
+   intrinsically named payload fields and calls with explicit `name=value`;
+   zero-parameter state has no call parentheses. 2005-2052.
+   Important: common enum state rule elsewhere is an older permissive aid;
+   this specific enum body governs enum syntax. Diagnostics
+   InvalidDeclarationForm/TypeMismatch/InvalidSyntax. *)
+
+union declaration = name, "co.union", "=", union body ;
+union body = "{", { union member }, "}" ;
+union member = identifier, type expression, ";" ;
+(* [DECL-UNION] Untagged ADT alternatives, not tagged enum states or
+   co.data/co.variants alternative functions. 1956-1966.
+   Diagnostic InvalidDeclarationForm. *)
+
+component declaration = name, "co.component", "=", component body ;
+component body = "{", { component member }, "}" ;
+component member = [ metadata modifiers ],
+    (function declaration | type declaration | variable statement
+    | forward declaration) ;
+(* [DECL-COMPONENT] Component role, export surface and dependency restrictions
+   are project-layout obligations, not determined by `co.component` alone.
+   Do not treat arbitrary statements as valid members. 819-899, 4831-4890.
+   Diagnostics InvalidProjectLayout/InvalidDependency/
+   InvalidSourcePlacement. *)
+
+instance declaration = name, "co.instance", kind arguments,
+    "=", instance body ;
+instance body = "{", { instance member }, "}" ;
+instance member = [ metadata modifiers ], function declaration ;
+matcher declaration = name, "co.matcher", kind arguments,
+    "=", matcher body ;
+matcher body = "{", { matcher member }, "}" ;
+matcher member = [ metadata modifiers ], function declaration ;
+(* [DECL-INSTANCE] co.instance selects typeclass implementation BY NAME; no
+   implicit global instance search. Matcher contract and type class shape
+   are semantically checked; `for=`, `type=`, `types=` have owner-specific
+   meanings. 1742-1899. Diagnostics InvalidDeclarationForm/
+   SignatureConformanceFailure. *)
+
+metadata modifiers = metadata application, { metadata application } ;
+type reference = reference path, { type application | type member } ;
+(* [DECL-MODIFIER] This production is a syntactic superset of annotation/
+   decorator modifiers. Reject directives and pragmas in all member positions
+   by complete-name registry classification. User annotations/decorators must
+   resolve to valid symbol declarations. 4743-4890.
+   Diagnostics InvalidMetadataPlacement/UnresolvedMetadataForm. *)
+
+
+(* ------------------------------------------------------------------------
+   BUILT-IN METADATA NAME CATALOG, DERIVED FROM THE NORMATIVE INVENTORY.
+   Source: language-ref(4).md 4743-4753.
+   These are COMPLETE names, not independent hard-reserved keywords.
+   A parser recognizes the shared application syntax; registry lookup must
+   classify the fully qualified name before attaching it to any AST node.
+   Unknown co.* metadata name -> InvalidSyntax, not a custom annotation.
+   Registered but unsupported -> UnsupportedFeature.
+   An unhandled field of a known name is collected/preserved (4756-4830).
+   ANTLR: parse metadata name as qualified path and classify in Go.
+   LR: semantic action after reading metadata header; PEG: validation pass.
+   ------------------------------------------------------------------------ *)
+known pragma name = "@co.pdap.threadpool"
+    | "@co.pdap.schedularpool" ;
+(* [META-PRAGMA] 2 names, reference lines 4743-4753.
+   Action: validate placement and target for this category.
+   Diagnostic: InvalidMetadataPlacement or InvalidMetadataTarget. *)
+known directive name = "@co.ddap.import"
+    | "@co.ddap.dynamicruntime"
+    | "@co.ddap.use"
+    | "@co.ddap.alias"
+    | "@co.ddap.dynamicdispatch"
+    | "@co.ddap.overload"
+    | "@co.dap.overload" ;
+(* [META-DIRECTIVE] 7 names, reference lines 4743-4753.
+   Action: validate placement and target for this category.
+   Diagnostic: InvalidMetadataPlacement or InvalidMetadataTarget. *)
+known annotation name = "@co.dap.extend"
+    | "@co.dap.template"
+    | "@co.dap.macro"
+    | "@co.dap.operator"
+    | "@co.dap.annotation"
+    | "@co.dap.library"
+    | "@co.dap.native"
+    | "@co.dap.cabi"
+    | "@co.dap.class"
+    | "@co.dap.static"
+    | "@co.dap.object"
+    | "@co.dap.inline"
+    | "@co.dap.ctfe"
+    | "@co.dap.friend"
+    | "@co.dap.sealed"
+    | "@co.dap.extension"
+    | "@co.dap.override"
+    | "@co.dap.implement"
+    | "@co.dap.virtual"
+    | "@co.dap.abstract"
+    | "@co.dap.delegate"
+    | "@co.dap.typeclass"
+    | "@co.dap.matcher"
+    | "@co.dap.constructor"
+    | "@co.dap.oops"
+    | "@co.dap.extends"
+    | "@co.dap.hokrlt"
+    | "@co.dap.indexer"
+    | "@co.dap.generic"
+    | "@co.dap.comptime"
+    | "@co.dap.typefromvalue"
+    | "@co.dap.local"
+    | "@co.dap.private"
+    | "@co.dap.public"
+    | "@co.dap.compose"
+    | "@co.dap.guard"
+    | "@co.dap.package"
+    | "@co.dap.protected"
+    | "@co.dap.internal"
+    | "@co.dap.export"
+    | "@co.dap.eager"
+    | "@co.dap.lazy"
+    | "@co.dap.packed"
+    | "@co.dap.declare"
+    | "@co.dap.implementation"
+    | "@co.dap.simd"
+    | "@co.dap.reflection"
+    | "@co.dap.mop"
+    | "@co.dap.nested"
+    | "@co.dap.inner"
+    | "@co.dap.final"
+    | "@co.dap.const"
+    | "@co.dap.decorator"
+    | "@co.dap.specialize"
+    | "@co.dap.scope"
+    | "@co.dap.symbol"
+    | "@co.dap.enablepartialparams"
+    | "@co.dap.with" ;
+(* [META-ANNOTATION] 58 names, reference lines 4743-4753.
+   Action: validate placement and target for this category.
+   Diagnostic: InvalidMetadataPlacement or InvalidMetadataTarget. *)
+known decorator name = "@co.dap.before"
+    | "@co.dap.after"
+    | "@co.dap.around"
+    | "@co.dap.effects"
+    | "@co.dap.onEffect"
+    | "@co.dap.defer"
+    | "@co.dap.callable"
+    | "@co.dap.executionmodel" ;
+(* [META-DECORATOR] 8 names, reference lines 4743-4753.
+   Action: validate placement and target for this category.
+   Diagnostic: InvalidMetadataPlacement or InvalidMetadataTarget. *)
+
+(* These productions are recognition aids for scanner/registry tests; do not
+   replace metadata application = "@", reference path, (...), because the
+   qualified name and parenthesized fields share one surface grammar. *)
+
+metadata type expression field = "type", "=", type expression ;
+metadata record assignment = identifier, "=", metadata value ;
+metadata mapping record = "{", identifier, "=", type expression,
+    { ",", identifier, "=", type expression }, "}" ;
+metadata generic parameter record = "{", "name", "=", identifier,
+    { ",", metadata record assignment }, "}" ;
+metadata generic alias record = "{", "name", "=", identifier,
+    ",", metadata type expression field, "}" ;
+metadata generic mapping list = "[", [ metadata mapping record,
+    { ",", metadata mapping record } ], "]" ;
+metadata generic aliases list = "[", [ metadata generic alias record,
+    { ",", metadata generic alias record } ], "]" ;
+metadata generic types list = "[", [ metadata generic parameter record,
+    { ",", metadata generic parameter record } ], "]" ;
+(* [META-GENERIC] The records above specialize selected well-known fields;
+   preserve the generic metadata application's other fields without rejecting
+   them solely because the frontend does not interpret their contracts.
+   The name field establishes the immediate declaration's generic markers.
+   aliases[].type is parsed as a type expression, unlike ordinary user
+   annotation values. 3012-3077. Generic mapping constraints 3079-3213.
+   Diagnostics InvalidGenericDeclaration/InvalidGenericMapping. *)
+
+metadata effect key = reference path ;
+metadata effect record = "{", [ metadata effect field,
+    { ",", metadata effect field } ], "}" ;
+metadata effect field = "handlers", "=", metadata list
+    | "resolution", "=", reference path
+    | "retry", "=", metadata record ;
+metadata effect mapping = metadata effect key, "=", metadata effect record ;
+(* [META-EFFECT] Ordinary calls require exactly one resolution per matching
+   effect record; execution-model calls forbid explicit resolution and require
+   a nonempty handler list; effect records are type-indexed rather than
+   statement-oriented catches. 4136-4208, 4210-4267.
+   Diagnostic InvalidEffectPolicy/InvalidEffectResolution/InvalidEffectHandler.
+   Syntax tree must attach onEffect only to immediate following call. *)
+
+
+(* ========================================================================
+   EXPRESSION AND CALL SPECIALIZED SHAPES
+   These productions make domain-specific parse contracts explicit while
+   remaining alternatives or contextual specializations of expression.
+   ======================================================================== *)
+
+named enum state invocation = reference path, "(",
+    named call argument, { ",", named call argument }, ")" ;
+named call argument = identifier, "=", expression ;
+(* [CALL-ENUM] Enforce ALL named arguments for enum state functions; reject
+   positional calls even if ordinary functions permit them. 2030-2042.
+   Because lexer sees identical `name(...)`, classify callee as enum state
+   during resolution; parser may preserve regular Call CST until then. *)
+
+partial argument list = partial argument,
+    { ",", partial argument } ;
+partial argument = "?" | named call argument | expression ;
+(* [CALL-PARTIAL] `?` is partial-hole only as argument, not the optional
+   parameter marker and not `?=` declaration operator. Do not invoke partially
+   supplied callable until all arguments are complete; boundcallables require
+   explicit invoke. Require @co.dap.enablepartialparams on originating
+   function. 2262-2311, 4743-4753.
+   Diagnostics OverloadNotAllowed/InvalidMetadataTarget. *)
+
+callable typed implementation = identifier, type reference, "(",
+    [ callable argument names ], ")", "=", callable implementation ;
+callable implementation = block | expression, ";" ;
+(* [CALL-TYPED] Resolve named callable contract before interpreting inherited
+   argument/result types. A co.forall-based named contract supplies its own
+   binders; implementing function does not redeclare @co.dap.generic.
+   2314-2357, 3677-3744. Diagnostics InvalidDeclarationForm/TypeMismatch. *)
+
+curried callable declaration = [ receiver ], identifier,
+    parameter group, parameter group, { parameter group },
+    result signature, "=", callable implementation ;
+(* [CALL-CURRY] Grouping `f(a T)(b U)` in DECLARATION is curried definition;
+   `f(a)(b)` in expression is chained invocation. Syntax plus declaration
+   head determines interpretation. 2175-2189. *)
+
+receiver callable declaration = receiver, identifier,
+    function parameter groups, [ result signature ], "=",
+    callable implementation ;
+receiver instance = "(", identifier, type expression, ")" ;
+receiver type = "(", type expression, ")" ;
+(* [CALL-RECEIVER] Companion struct functions have explicit value receiver,
+   type receiver, or none, with different lookup categories; class method
+   and extension receivers use their own ownership contracts. 2720-2746.
+   Diagnostics InvalidReceiver/InvalidDeclarationForm. *)
+
+index read expression = postfix expression, "[", expression,
+    { ",", expression }, "]" ;
+index write statement = index read expression, "=", expression, ";" ;
+(* [INDEX] Actual []/[]= meaning comes from built-in collection or matching
+   @co.dap.indexer declaration, not from a new bracket operator grammar.
+   2642-2659. Diagnostic InvalidReceiver/TypeMismatch. *)
+
+value selection chain = postfix expression, ".", "then", "(",
+    branch value, ")", { ".", "when", "(", expression, ")",
+    ".", "then", "(", branch value, ")" },
+    [ ".", "default", "(", branch value, ")" ] ;
+branch value = expression | block ;
+loop call = postfix expression, ".", "loop", "(", block, ")" ;
+(* [EXPR-CONDITION] `then`, `when`, `default`, `loop` remain ordinary member
+   identifiers; no hard-reserved keywords. Parenthesize a qualified condition
+   or infix condition before .then; otherwise the member-call/postfix parse
+   table changes grouping. 2794-2855.
+   Generator: parse as postfix call chain, validate method/condition contract. *)
+
+match chain = postfix expression, ".", "match", "(",
+    [ reference path ], ")", { ".", "case", "(",
+    case clause, ")" }, [ ".", "default", "(",
+    branch value, ")" ] ;
+case clause = [ match binder, ":" ], pattern,
+    "=>", branch value ;
+match binder = identifier | "_" ;
+(* [EXPR-MATCH] Match form is fluent call syntax, not hard-reserved `match`.
+   Pattern kinds Type/Value/Instance/Object/Shape/Kind/Any and user custom
+   matchers determine admissible pattern AST. 2859-2887.
+   GUARD: exact syntax of binder/guard combination not exhaustively specified;
+   preserve structural form, do not assume C/Java switch semantics.
+   Diagnostics InvalidSyntax/TypeMismatch. *)
+
+comprehension expression = "(", comprehension pattern, "<-",
+    expression, ")", ".", "yield", "(",
+    [ expression, { ",", expression } ], ")" ;
+comprehension pattern = pattern | tuple pattern ;
+(* [EXPR-COMPREHENSION] Source must be iterable or Some(T) or Future(T);
+   no arbitrary object source. `yield` is receiver-qualified, not a
+   hard-reserved keyword. 2749-2771. Diagnostic TypeMismatch. *)
+
+label declaration = label, ":", block ;
+structured exit = "$", "->|", [ label | expression ], ";" ;
+iteration advance = "$", "->>", [ expression ], ";" ;
+callable result = "$", "=>", [ expression,
+    { ",", expression } ], ";" ;
+(* [STMT-CONTROL] $=>, $->>, $->| are contextual control productions.
+   `this =>` and prior alternative spellings are NOT active syntax.
+   Control labels `'outer` are not char literals `'c'` and do not create
+   callable symbols. 94-98, 678-679, 1970-1999.
+   Diagnostics InvalidSyntax/UnresolvedSymbol/InvalidReturn. *)
+
+annotated call expression = metadata application, postfix expression ;
+(* [CALL-EFFECT-PREFIX] Only recognized call site decorators such as onEffect
+   may occur here; bind to the immediately following concrete call node
+   (including inner calls), not whole expression statement. 4136-4174.
+   Diagnostic InvalidEffectPolicy/InvalidMetadataPlacement. *)
+
+operator expression = prefix operator application
+    | infix operator application | postfix operator application ;
+prefix operator application = operator spelling, expression ;
+infix operator application = expression, operator spelling, expression ;
+postfix operator application = expression, operator spelling ;
+operator spelling = ? exactly one registered complete symbolic run in current operator table ? ;
+(* [EXPR-CUSTOM-OPERATOR] These are semantic parsing templates, NOT additional
+   unrestricted alternatives inserted into `expression`. Registered fixity,
+   precedence and associativity determine Pratt binding powers or generated
+   grammar tiers. An unrecognized complete symbolic run is UnknownOperator.
+   A custom operator cannot be deduced by splitting a symbol run greedily.
+   630-710; 895-899, 1039-1068. For ANTLR use external scanner or table-aware
+   token source plus parse strategy; Bison static %left tables are insufficient
+   for arbitrarily variable project operator precedence. *)
+
+(* ========================================================================
+   TYPE-LEVEL SPECIAL FORMS: CONTEXTUAL RESTRICTIONS
+   ======================================================================== *)
+
+polymorphic type declaration = name, "co.type", "=", forall type, ";" ;
+existential type declaration = name, "co.type", "=", exists type, ";" ;
+parameterized variant declaration = name, "(",
+    identifier, { ",", identifier }, ")",
+    "co.type", "=", variant type, ";" ;
+concrete data declaration = name, "co.type", "=", data type, ";" ;
+dependent type declaration = name, "(",
+    identifier, { ",", identifier }, ")",
+    "co.type", "=", dependent type, ";" ;
+class generic alias declaration = identifier, "co.type", "=",
+    generic type marker, ";" ;
+(* [TYPE-NAMED] For co.forall/co.exists, the constructor must be the COMPLETE
+   RHS of named co.type. Type-level binder scope must not leak into the
+   surrounding unit. 3477-3675, 3677-3744.
+   `co.generic(T)` only complete RHS in generic class-owned co.type member.
+   3448-3461. Parameterized co.type families are distinct from @co.dap.generic
+   classes/structs/functions. 1262-1276, 3747-3768.
+   Diagnostics InvalidGenericDeclaration/InvalidDeclarationForm. *)
+
+type specialization declaration = identifier, "co.type", "=",
+    type reference, "(", type or value args, ")", ";" ;
+type alias declaration = identifier, "co.type", "=",
+    type expression, ";" ;
+derived type declaration = identifier, "co.type", "=",
+    type primary, derived tail, { derived tail }, ";" ;
+(* [TYPE-NAMING] Named derived/specialized types are required before ordinary
+   variable use; do not implicitly admit arbitrary inline derived forms in
+   parameter/results. Qualified class type aliases require resolved parent
+   specialization. 1334-1422, 3421-3475. Diagnostics TypeMismatch/
+   InvalidGenericDeclaration. *)
+
+(* ========================================================================
+   SOURCE ROLE/PREAMBLE SUPPLEMENTS
+   ======================================================================== *)
+
+application entry source = [ bom ], { directive | pragma },
+    { application entry item } ;
+application entry item = metadata prefixed declaration | declaration
+    | statement ;
+primary definition source = [ bom ], { directive },
+    [ metadata modifiers ], kind declaration ;
+ordinary unit source = [ bom ], { directive },
+    [ metadata modifiers ], unit declaration ;
+component surface source = [ bom ], { directive },
+    [ metadata modifiers ], component declaration ;
+(* [SOURCE-SURFACE] These are source-role recognition profiles. Actual project
+   root and filename classification selects the entry rule: appl.fol, primary
+   type file, *.unit.fol, *.comp.unit.fol, component.fol. The reference fixes
+   role/placement and package merging. 751-899, 2891-2902, 4831-4890.
+   Pragmas only in executable src/appl.fol, directives only in file preamble.
+   Diagnostics InvalidProjectLayout/InvalidSourcePlacement/
+   InvalidMetadataPlacement. *)
+
+(* ========================================================================
+   LEXICAL TOKEN-SPECIFICATION REFINEMENTS
+   ======================================================================== *)
+
+reserved word = "co" | "this" | "fΦλ" ;
+context sigil = "$" ;
+placeholder sigil = "_" ;
+control label reference = "'", identifier ;
+qualified standard root = "co", ".", identifier,
+    { ".", identifier } ;
+operator builtin comparison = "==" | "!=" | "<" | ">" | "<=" | ">="
+    | "<:" | ":>" ;
+operator builtin arithmetic = "+" | "-" | "*" | "/" | "%" | "**" ;
+operator builtin logic = "&&" | "||" | "!" ;
+operator builtin bitwise = "&" | "|" | "^" ;
+operator builtin assignment = "=" | "?=" | ":=" | "::=" | "+="
+    | "-=" | "*=" | "/=" | "%=" | "**=" | "&=" | "^=" | "|=" ;
+operator builtin range = ".." | "..." | "<.." | "..<" | "<..<" ;
+operator builtin structural = "=>>" | "=>" | "->" | "<-"
+    | "->>" | "->|" | "::" | "@@" ;
+operator builtin set = "∪" | "∩" ;
+(* [LEX-TOKEN-TABLE] Explicit spellings from reference 630-710. Some
+   spellings appear in precedence or examples but not the earlier inventory:
+   use the normative operator table where available and document any
+   inconsistency in OPEN-ISSUES.md. Keywords such as `new`, `then`, `match`,
+   `default` are contextual identifiers, NOT additional hard-reserved words.
+   `co` is a hard-reserved root; the reference's hard word table is closed.
+   Diagnostics UnknownOperator/InvalidIdentifier. *)
+
+unsigned signed pattern number = [ "+" | "-" ],
+    (integer literal | float literal) ;
+hexadecimal prefix candidate = "0x" | "0X" ;
+binary prefix candidate = "0b" | "0B" ;
+octal prefix candidate = "0o" | "0O" ;
+(* [LEX-NUMERIC-OPEN] Prefix CASE and full suffix inventories are NOT settled
+   explicitly by the authoritative reference. Candidate rules are NOT
+   permission to accept them. See OPEN-ISSUES.md.
+   A decimal float containing a radix point requires digit on both sides;
+   1e5 valid without point. Signs are unary operators, except signed PATTERNS.
+   Number+period scan must distinguish `..`, `...`, `.member` and decimal
+   fraction; precedence parser never fixes malformed token boundaries.
+   100-106. Diagnostics InvalidLiteral/UnknownOperator. *)
+
+(* [LEX-COMMENT-OPEN] Non-nesting block comments cannot be faithfully specified
+   with naive character-by-character repetition: consume until FIRST following
+   `*/`; never reinterpret nested `/*`. For CR/LF line comments end BEFORE
+   terminator. Scan comments before custom operator registration. 108-112.
+   ANTLR: non-greedy lexer rule; Go: finite-state scanner; Bison: start state. *)
+
+(* ========================================================================
+   CONTEXT PATHS, ANONYMOUS CLASSES, METADATA-MODIFIED CALLS
+   ======================================================================== *)
+
+anonymous class expression = "co.class", "{",
+    { anonymous class member }, "}" ;
+anonymous class member = [ metadata modifiers ],
+    (class field | function declaration) ;
+(* [ANON-CLASS] Ordinary `co.class{...}` denotes an anonymous class type/value
+   expression, not a named primary class declaration or struct constructor.
+   `.init(...)` on the anonymous value is ordinary initialization, not
+   `::init(...)` lifecycle customization. The anonymous class cannot opt
+   into generic lifecycle=true customization. 5105-5215.
+   Construction can gain a target contract from assignment to a named
+   interface or class. Typecheck compatibility after ordinary parse.
+   Diagnostics InvalidConstruction/TypeMismatch/InvalidLifecycleDeclaration.
+   Generator: add anonymous class expression as a distinct primary expression
+   alternative; do not parse `co.class` as an ordinary callable identifier. *)
+
+context parent access = "$", "->", "parent" ;
+context current access = "$" ;
+context caller access = "$", ".", "ctx" ;
+context member access = context current access, ".", identifier ;
+context chained result = "$", nonzero decimal digit, { digit } ;
+(* [CTX-CONTEXT] `$` belongs to compiler-owned current Context; `$.ctx` is
+   only available to callee when invocation has explicit @co.dap.with(context).
+   `$1...$N` only valid in function chain to previous-result positions.
+   `$->parent` is context navigation, distinct from `this->parent` lifecycle
+   parent reference, and distinct from `$->|` structured exit.
+   622-626, 2476-2495, 2499-2517, 5459-5573.
+   The scanner should recognize `$` and structural token separately, then
+   parser should classify by immediate follow token and context; avoid a
+   generic `$`-prefixed variable identifier class.
+   Diagnostics InvalidSyntax/UnresolvedSymbol/InvalidReturn. *)
+
+class parent access = "this", "->", "parent" ;
+class parent indexed access = "this", "->", ("classes" | "parents"),
+    "[", type expression, "]" ;
+class relation indexed access = "this", ".",
+    ("classes" | "mixins" | "traits" | "interfaces"),
+    "[", expression, "]" ;
+parent lifecycle invocation = (class parent access | class parent indexed access),
+    "::", ("new" | "init"), "(", [ call arguments ], ")" ;
+(* [CTX-PARENT] A lifecycle `this->parent::new()` or ::init() is available
+   only from eligible customization and subject to protected accessibility.
+   Explicit class-parent selector by resolved parent TYPE not arbitrary integer
+   is given by this->classes[Type] / this->parents[Type]. 4922-5105.
+   General OOP relationship indexing may have additional specified member
+   access paths; keep lexical `this` special and resolve all selectors against
+   declared relationship types. Diagnostics InvalidRelationship/
+   InvalidLifecycleDeclaration/InvalidReceiver. *)
+
+metadata builtin generic declaration = metadata application,
+    (struct declaration | class declaration | function declaration) ;
+metadata builtin inheritance declaration = metadata application,
+    class declaration ;
+metadata builtin operator implementation = metadata application,
+    (function declaration | receiver callable declaration) ;
+metadata builtin specialization declaration = metadata application,
+    function declaration ;
+(* [META-CLASSIFICATION] These are validation templates for registered
+   @co.dap.generic, @co.dap.oops, @co.dap.operator and @co.dap.specialize.
+   Do not infer metadata category solely by source spelling or invent a new
+   syntax production per annotation name. Instead parse common application,
+   consult the exact registry, attach it to target, then check field contract.
+   Generic declarations limited to structs, classes and ordinary functions/
+   methods; operator implementations cannot themselves be generic.
+   2904-2964, 3421-3475, 3747-3759, 3852-3928.
+   Diagnostics InvalidMetadataTarget/InvalidOperatorOverload/
+   InvalidGenericDeclaration. *)
+
+forward callable declaration = function head, ";" ;
+expression callable declaration = function head, "=", expression, ";" ;
+block callable declaration = function head, "=", block ;
+chained callable declaration = function head, "=>>", expression, ";" ;
+(* [CALL-BODY] Forward declaration always has ;, direct block ends at } and
+   never needs trailing ;, expression callable requires ;, and chaining is a
+   distinct = >> combined token. The lexical spelling is = >> WITHOUT any
+   inserted spaces, i.e. = >> is `=>>` in the source.
+   114-138, 2116-2357, 2499-2517.
+   Diagnostics InvalidForwardDeclaration/ExpectedToken/InvalidReturn. *)
+
+signed numeric match pattern = [ "+" | "-" ],
+    (integer literal | float literal) ;
+constant pattern = signed numeric match pattern | string literal
+    | char literal | "_" ;
+shape pattern = reference path, "{", [ identifier,
+    { ",", identifier } ], "}" ;
+value case alternative = "case", "(", pattern, "=>", branch value, ")" ;
+(* [PATTERN-DOMAIN] Pattern signed number uses sign as contextual prefix,
+   rather than modifying ordinary numeric token. Pattern matcher category
+   selects which parsed candidates are legal. 100-106, 2859-2887.
+   Diagnostics InvalidLiteral/InvalidSyntax/TypeMismatch. *)
+
+named function type expression = "(", [ named parameter type,
+    { ",", named parameter type } ], ")", "->", "(",
+    [ type expression, { ",", type expression } ], ")" ;
+named parameter type = identifier, type expression ;
+(* [TYPE-FUNCTION-SHAPE] Callable TYPE shape may appear with names for
+   co.delegate and anonymous function declarations; named-parameter shape
+   is not permission for arbitrary inline type expressions in parameter
+   positions. 1334-1369, 2150-2173.
+   Diagnostics TypeMismatch/InvalidDeclarationForm. *)
+
+(* ========================================================================
+   FULL IMPLEMENTATION-HINT KEY
+   ========================================================================
+   Hint markup is ISO-comment content ONLY. Required generation steps:
+   1. LEX: decode UTF-8 and validate BOM; recognize reserved roots and
+      identifiers, numerics, strings/chars, comments, structural punctuation
+      and complete registered symbolic runs.
+   2. PARSE: choose correct source-role entry grammar; parse syntactic classes
+      and build concrete CST nodes preserving every metadata application.
+   3. CONTEXT: constrain declarations by file role/owner; attach metadata
+      categories according to complete name (DIRECTIVE/PRAGMA/ANNOTATION/
+      DECORATOR). Reject nested directives/pragmas.
+   4. RESOLVE: build symbols and lexical contexts; distinguish generic markers
+      from ordinary types; qualify packages; classify call/constructor/state.
+   5. TYPECHECK: overload applicability and most-specific tie detection;
+      class relationship merges; generic substitution/mapping; dependent and
+      existential witness checks; effect resolution; lifecycles.
+   6. BACKEND: validate feature-set and required runtime-operation handlers
+      before creating the final externally consumable interchange artifact.
+   Source: 181-273, 357-390, 5459-5603.
+   The generator is NOT authorized to interpret comments as new syntax.
+   Any entry marked OPEN remains an unresolved normative requirement.
+*)
