@@ -24,7 +24,7 @@ func (parser Parser) parseVariableDeclaration() ast.SET {
 		parser.nextWOS()
 	} else if nTok.Kind == scanlex.COLON_WALRUS {
 		ident_symb.IsDynamicAny = true
-		redeclare = false
+		redeclare = false // why redeclare is not needed as C++  std::any type is dynamic otherwise using blocks and redeclaration in C kind of backends
 		initrequired = true
 		parser.nextWOS()
 	} else if nTok.Kind == scanlex.BUILT_INS_FOL || nTok.Kind == scanlex.COMPOSITE_IDENTIFIER {
