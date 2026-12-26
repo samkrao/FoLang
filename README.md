@@ -21,7 +21,7 @@
 </p>
 
 > [!NOTE]
-> **In development:** FoLang's compiler frontend is under development and is not yet ready for production use.
+> **In development:** FoLang's compiler frontend is under active implementation and is not yet available for use.
 
 ---
 
