@@ -1,21 +1,12 @@
-# ⚙️ In Active Development
-
-> [!NOTE]
-> FΦλang (ASCII: **FoLang**) and its compiler frontend are under active research and development.
->
-> The language definition and frontend implementation are still evolving and are not yet ready for production use.
->
-> Development is progressing steadily toward a functional, stable, and publicly usable release.
->
-> This repository contains the FΦλang language specification, documentation, and compiler frontend.
->
-> Watch this repository for release announcements and significant project updates.
-
----
-
 <p align="center">
   <img src="Banner_52.png" width="400" alt="FΦλang Logo"/>
 </p>
+
+# FΦλang · Functional Objects Language
+
+## The next big feature is no more features.
+
+### A complete language shouldn't need endless new syntax.
 
 <p align="center">
   <a href="https://github.com/samkrao/FoLang/releases">
@@ -29,11 +20,8 @@
   </a>
 </p>
 
-# FΦλang Programming Language
-
-**Functional Objects Language**
-
-FΦλang (ASCII: **FoLang**) is a general-purpose programming language designed to be **expressive, consistent, and extensible**, combining functional fluency with object-centric abstractions.
+> [!NOTE]
+> **In development:** FoLang's compiler frontend is under development and is not yet ready for production use.
 
 ---
 
@@ -60,7 +48,7 @@ FΦλang combines:
 - expressive and consistent syntax;
 - extensible language and compiler architecture.
 
-The project originated in **2025** and continues to evolve through active language research and implementation.
+The project originated in **2025**. Its fundamental language design is defined in the specification; compiler implementation and tooling remain under development.
 
 ---
 
