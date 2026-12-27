@@ -2376,7 +2376,6 @@ _ co.struct = {
 _ co.struct = {
     id      co.int;
     name    co.string;
-    address EmployeeAddress; // composition
 }
 ```
 
@@ -2400,9 +2399,12 @@ _ co.struct = {
 _ co.struct = {
     id      co.int;
     name    co.string;
-    address EmployeeAddress; // composition
+
 }
+
 ```
+> Accessing EmployeeAddress as e Employee; e.EmpployeeAddress = EmployeeAddress{}. 
+> It is not regular compostion nor embedding, they just embedded by compiler and available
 
 > `target` is always single
 
