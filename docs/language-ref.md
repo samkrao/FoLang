@@ -2363,7 +2363,7 @@ FoLang provides `@co.dap.local` for eligible top-level definitions, including fu
 
 ```folang
 // EmployeeAddress.fol
-@co.dap.local(for=[hr.employee.Employee,hr.manager.Manager])
+@co.dap.local(for=[Employee,Manager])
 _ co.struct = {
     street co.string;
     city   co.string;
@@ -2379,14 +2379,14 @@ _ co.struct = {
 }
 ```
 
-When a local declaration applies to one owner, `for=hr.employee.Employee` is sufficient. When it applies to multiple owners, `for=[...]` uses the list form.
+When a local declaration applies to one owner, `for=Employee` is sufficient. When it applies to multiple owners, `for=[...]` uses the list form.
 
 ##### Nested Types
 
 
 ```folang
 // EmployeeAddress.fol
-@co.dap.nested(target=hr.employee.Employee)
+@co.dap.nested(target=Employee)
 _ co.struct = {
     street co.string;
     city   co.string;
@@ -2433,7 +2433,7 @@ someFunc()->(co.int)={
 }
 
 addFunc(a co.int , b co.int)->(co.int)={
-    $=> someFunc(b) + a;
+    $=> someFunc() + a;
 }
 
 @co.dap.nested(target=addFunc(co.int, co.int)->(co.int))
@@ -2442,9 +2442,10 @@ someFunc()->(co.int)={
 }
 
 addFunc(a co.int , b co.int)->(co.int)={
-    $=> someFunc(b) + a;
+    $=> someFunc() + a;
 }
 ```
+> **Package restriction:** `@co.dap.nested` and `@co.dap.local` may target only declarations belonging to the same canonical package as the annotated declaration. This restriction applies to every entry in `for=[...]`. Package-qualified targets are not permitted; targets must be specified using their local type name or complete function signature.
 
 #### Inline Functions
 ```folang
