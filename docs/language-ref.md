@@ -1198,31 +1198,35 @@ even though both families ultimately contain `co.int` elements.
 
 A refinement type restricts which **values** of a base type are valid. A dependent type makes one or more compile-time/index values part of the **type identity** itself.
 
-Path-dependent result types may refer to a value/type path when the applicable syntax and type-resolution rules in this reference permit it:
+Path-dependent `.type` projections are valid in `co.type` definitions, but invalid directly in variable, parameter, or return type declarations.
 
 ```folang
 PathIdentity co.type =
-    (x co.int)->(x.type);
+    (x co.int)->(x.type); // valid: path-dependent result in a type expression
 
 identity PathIdentity(x) = x;
 
 m co.int = 10;
 n co.int = 20;
 
+MType co.type = m.type; // valid: path-dependent type definition
+NType co.type = n.type; // valid: path-dependent type definition
+
 p := identity(m);
 q := identity(n);
-r n.type = identity(n);
+r NType = identity(n); // valid: uses a defined type
 
-type of p = m.type
-type of q = n.type
+// r n.type = identity(n);            // invalid: direct type expression in a variable declaration
+// use(value n.type)->();             // invalid: direct type expression in a parameter declaration
+// getValue()->(n.type) = { ... }     // invalid: direct type expression in a return declaration
 
+// type of p = m.type
+// type of q = n.type
+// m.type != n.type
+// q.type != r.type
 
-m.type != n.type
-q.type != r.type
-
-co.hokrlt.type.DeclaredType(q) ==  co.hokrlt.type.DeclaredType(r);  //they are n.type
-co.hokrlt.type.DeclaredType(p) !=  co.hokrlt.type.DeclaredType(q);  // they are m.type and n.type
-
+co.hokrlt.type.DeclaredType(q) == co.hokrlt.type.DeclaredType(r); // valid: both declared types are n.type
+co.hokrlt.type.DeclaredType(p) != co.hokrlt.type.DeclaredType(q); // valid: m.type and n.type differ
 ```
 ##### Compile time type evaluation
  someIntVar co.int ;
